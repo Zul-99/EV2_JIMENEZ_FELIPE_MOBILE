@@ -1,5 +1,5 @@
 {
-  "name": "EVU1_JIMENEZ_FELIPE",
+  "name": "EV2_JIMENEZ_FELIPE",
   "version": "0.0.1",
   "author": "Ionic Framework",
   "homepage": "https://ionicframework.com/",
@@ -26,6 +26,7 @@
     "@capacitor/geolocation": "^8.2.5",
     "@capacitor/haptics": "8.0.2",
     "@capacitor/keyboard": "8.0.6",
+    "@capacitor/preferences": "^8.0.1",
     "@capacitor/status-bar": "8.0.4",
     "@ionic/angular": "^9.0.0",
     "@ionic/pwa-elements": "^3.3.0",

@@ -1,38 +1,41 @@
-import { Injectable, effect, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../environments/environment';
+import { mensajeDeError } from '../auth/auth.errors';
 import { User } from '../models/user';
-import { loadFromStorage, saveToStorage } from './task.service';
 
-const STORAGE_KEY = 'users';
+const URL = `${environment.apiUrl}/users`;
 
+/** Usuarios registrados (solo el administrador puede consultarlos y eliminarlos; la API lo verifica). */
 @Injectable({ providedIn: 'root' })
 export class UserService {
-  // Se usa un signal (igual que en TaskService) para que Angular actualice la
-  // pantalla apenas cambia la lista, incluso si el cambio viene de una alerta.
-  // La lista parte con lo que haya guardado en localStorage.
-  private readonly users = signal<User[]>(loadFromStorage<User>(STORAGE_KEY));
-  // El siguiente id continúa desde el mayor guardado, para no repetir ids tras recargar.
-  private nextId = Math.max(0, ...this.users().map(user => user.id)) + 1;
+  private readonly http = inject(HttpClient);
 
-  constructor() {
-    // Cada vez que cambia el signal, se guarda automáticamente en localStorage.
-    effect(() => saveToStorage(STORAGE_KEY, this.users()));
-  }
+  private readonly users = signal<User[]>([]);
+  readonly error = signal('');
 
   getAll(): readonly User[] {
     return this.users();
   }
 
-  /** true si ya existe un usuario con ese correo (sin importar mayúsculas). */
-  existsEmail(email: string): boolean {
-    const buscado = email.trim().toLowerCase();
-    return this.users().some(user => user.email.toLowerCase() === buscado);
+  async load(): Promise<void> {
+    await this.ejecutar(async () => this.users.set(await firstValueFrom(this.http.get<User[]>(URL))));
   }
 
-  add(nombre: string, email: string): void {
-    this.users.update(users => [...users, { id: this.nextId++, nombre, email }]);
+  async remove(id: string): Promise<void> {
+    await this.ejecutar(async () => {
+      await firstValueFrom(this.http.delete<void>(`${URL}/${id}`));
+      this.users.update(users => users.filter(user => user.id !== id));
+    });
   }
 
-  remove(id: number): void {
-    this.users.update(users => users.filter(user => user.id !== id));
+  private async ejecutar(operacion: () => Promise<void>): Promise<void> {
+    this.error.set('');
+    try {
+      await operacion();
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    }
   }
 }

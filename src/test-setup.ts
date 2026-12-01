@@ -15,8 +15,7 @@ if (!window.matchMedia) {
     }) as MediaQueryList;
 }
 
-// Los servicios guardan en localStorage; se limpia antes de cada test para que
-// los datos de un test no aparezcan en el siguiente.
+// Se limpia el almacenamiento antes de cada test para que los datos de un test no aparezcan en el siguiente.
 beforeEach(() => {
   localStorage.clear();
 });

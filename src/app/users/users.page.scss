@@ -8,18 +8,6 @@ ion-list {
   background: transparent;
 }
 
-.user-form ion-input {
-  --border-color: rgba(var(--ion-color-tertiary-rgb), 0.6);
-  margin-bottom: 8px;
-}
-
-.add-button {
-  --background: linear-gradient(135deg, var(--ion-color-primary), var(--ion-color-secondary));
-  --border-radius: 10px;
-  margin-top: 4px;
-  font-weight: 600;
-}
-
 .error {
   display: block;
   padding: 4px 16px 8px;
@@ -52,4 +40,18 @@ ion-item h2 {
 .empty {
   color: var(--ion-color-tertiary-tint);
   text-align: center;
+}
+
+.rol-badge {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--ion-color-secondary);
+  color: #fff;
+}
+
+.task-count {
+  color: var(--ion-color-tertiary-tint);
 }

@@ -1,5 +1,76 @@
 # Resumen del proyecto: App de Tareas (Ionic + Angular)
 
+## 0. Versión 2: cuentas, sesiones seguras y base de datos (MVP)
+
+> Esta sección describe lo implementado según la **propuesta de mejoras** del informe v2.
+> Donde las secciones 5, 13 y 14 hablen de `localStorage` o de "base de datos pendiente",
+> **manda esta sección**: ahora las tareas y usuarios viven en MongoDB, detrás de una API.
+
+### Qué cambió
+
+| Mejora | Dónde está |
+|---|---|
+| **Pantalla inicial "Bienvenido"** (iniciar sesión / crear usuario) y **admin de demostración** | `src/app/auth/` (`login.page`, `register.page`) y `server/src/seed.js` |
+| **Roles**: `user` (sus propias tareas) y `admin` (además, pantalla Usuarios) | `auth.guards.ts` (`authGuard`, `adminGuard`, `guestGuard`) y `server/src/auth.js` (`auth`, `soloAdmin`) |
+| **Contraseñas con hash** (bcrypt, 12 rondas) y **sesión con JWT** (HS256, 1 hora, solo `sub` y `rol`) | `server/src/app.js`, `server/src/auth.js` |
+| **Política de contraseña** (8+ caracteres, mayúscula y número), validada en la app y en la API | `auth.validators.ts`, `server/src/validation.js` |
+| **Token en `@capacitor/preferences`**, interceptor `Authorization: Bearer …` y cierre de sesión ante un 401 | `auth.service.ts`, `auth.interceptor.ts` |
+| **Base de datos MongoDB** (Mongoose) con colecciones `users` y `tasks` | `server/src/models.js` |
+| **Tareas por usuario** (`userId` sale del token, nunca del cuerpo) y **foto + ubicación guardadas en la tarea** | `TaskService` (ahora con `HttpClient`), `home.page.ts` |
+| **Pantalla Usuarios solo para admin**: lista, cantidad de tareas por usuario y eliminar cuentas | `users.page.*`, `GET /users`, `DELETE /users/:id` |
+| Rate limit en login/registro, CORS limitado, mensajes genéricos de credenciales | `server/src/app.js` |
+| `appId` → `cl.felipejimenez.tareas` y nombre → `EV2_JIMENEZ_FELIPE` | `capacitor.config.ts`, `android/` |
+
+### API REST (`server/`)
+
+| Método y ruta | Acceso | Qué hace |
+|---|---|---|
+| `POST /auth/register` | Público | Valida, revisa que el correo no exista, guarda el hash y devuelve un JWT (siempre rol `user`). |
+| `POST /auth/login` | Público | Compara con el hash y devuelve un JWT. |
+| `GET /auth/me` | Token | Nombre, correo y rol del usuario conectado. |
+| `GET /tasks` | Token | Solo las tareas del usuario del token. |
+| `POST /tasks`, `PUT /tasks/:id`, `DELETE /tasks/:id` | Token (dueño) | Crear, editar, borrar; si la tarea es de otro usuario responde 404. |
+| `GET /users`, `DELETE /users/:id` | Solo admin | Listar (sin `passwordHash`, con cantidad de tareas) y eliminar cuentas (y sus tareas). No permite borrarse a sí mismo. |
+
+### Cómo ejecutarlo
+
+**1. API** (necesita Node y una base MongoDB: un clúster gratuito de MongoDB Atlas o uno local):
+
+```bash
+cd server
+npm install
+cp .env.example .env     # completar MONGODB_URI, JWT_SECRET y ADMIN_DEMO_PASSWORD
+npm start                # http://localhost:3000 (al arrancar crea admin@demo.cl si no existe)
+npm test                 # 15 pruebas con una MongoDB en memoria (la primera vez descarga mongod)
+```
+
+**2. App** (desde la carpeta raíz del proyecto):
+
+```bash
+npm install
+npm start                # http://localhost:4200 → pantalla "Bienvenido"
+npm test -- --watch=false
+```
+
+- La URL de la API se configura en `src/environments/environment.ts` (`apiUrl`). En el **emulador de
+  Android** hay que usar `http://10.0.2.2:3000` (en el emulador, `localhost` es el propio emulador).
+- La cuenta de demostración que se muestra en la pantalla de inicio está en `environment.demoAdmin`
+  (`admin@demo.cl` / `Admin123!`; debe coincidir con `ADMIN_DEMO_PASSWORD` del servidor).
+  En `environment.prod.ts` se oculta (`mostrarCuentaDemo: false`).
+- `capacitor.config.ts` activa `cleartext` y `androidScheme: 'http'` **solo para desarrollo**. En producción
+  la API debe estar en HTTPS (Render/Railway + Atlas), `apiUrl` apuntar a ella y esas dos líneas quitarse.
+- En producción definir `CORS_ORIGIN` con los orígenes reales y usar un `JWT_SECRET` largo y aleatorio.
+
+### Limitaciones de este MVP
+
+- El JWT no se puede revocar antes de que expire (1 hora); eliminar una cuenta corta el acceso a sus tareas, pero
+  el token sigue siendo "válido" hasta vencer (`GET /auth/me` ya responde 401 si la cuenta no existe).
+- El token se guarda en Preferences (no cifrado); un almacenamiento seguro nativo queda para una etapa posterior.
+- La foto viaja como data URL dentro de la tarea (reducida a 800 px de ancho). Para muchas fotos conviene
+  guardarlas en un almacenamiento de archivos y dejar solo el link en la tarea.
+
+---
+
 ## 1. ¿Qué hace la app?
 
 Es una **lista de tareas** con gestión de usuarios y acceso a funciones del celular:
@@ -9,8 +80,8 @@ Es una **lista de tareas** con gestión de usuarios y acceso a funciones del cel
 - Cada tarea tiene un **lápiz** para editarla y un **ícono de basura** para borrarla. Antes de borrarla, la app te pregunta si estás seguro.
 - Si no hay tareas, aparece el mensaje **"No hay tareas todavía"**.
 - Puedes **tomar una foto** con la cámara; la app le adjunta las **coordenadas GPS** de donde se tomó, como pie de foto con link a Google Maps.
-- En la pantalla **Usuarios** puedes agregar y borrar usuarios (ver sección 13).
-- Las tareas y usuarios se guardan en el **`localStorage`** del navegador, así que **no se pierden al recargar** (ver sección 14).
+- Hay **cuentas**: cada persona crea su usuario, inicia sesión y ve solo sus tareas. El administrador de demostración tiene además la pantalla **Usuarios** (ver sección 0).
+- Los datos se guardan en **MongoDB** a través de una API (ver sección 0); ya no dependen del dispositivo.
 
 ---
 
@@ -303,10 +374,10 @@ En los tests, el `AlertController` se reemplaza por uno falso (*mock*) para pode
 
 ## 12. Cosas que se podrían mejorar
 
-1. **Integrar una base de datos real** (ver sección 14).
-2. Cambiar el `appId` (`io.ionic.starter`) por uno propio.
+1. Guardar las fotos en un almacenamiento de archivos en vez de dentro del documento de la tarea.
+2. Almacenamiento seguro nativo para el token y revocación de sesiones.
 3. Usar la foto tomada con la cámara como foto de perfil en el `ion-avatar` del usuario.
-4. Asignar tareas a usuarios.
+4. Compartir tareas entre usuarios (si aparecen relaciones más complejas, evaluar PostgreSQL).
 
 ## 13. Gestión de usuarios
 

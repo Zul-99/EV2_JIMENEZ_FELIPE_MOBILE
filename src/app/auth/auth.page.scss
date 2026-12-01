@@ -1,0 +1,51 @@
+// Estilos compartidos por login y registro. El fondo y .glass-card están en src/global.scss.
+
+.auth-wrap {
+  max-width: 420px;
+  margin: 0 auto;
+  padding-top: 8vh;
+}
+
+.auth-title {
+  margin: 0 0 4px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--ion-color-primary-tint);
+}
+
+.auth-subtitle {
+  margin: 0 0 20px;
+  text-align: center;
+  color: var(--ion-color-tertiary-tint);
+}
+
+ion-list {
+  background: transparent;
+}
+
+ion-input {
+  --border-color: rgba(var(--ion-color-tertiary-rgb), 0.6);
+  margin-bottom: 8px;
+}
+
+.add-button {
+  --background: linear-gradient(135deg, var(--ion-color-primary), var(--ion-color-secondary));
+  --border-radius: 10px;
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.error {
+  display: block;
+  padding: 4px 16px 8px;
+}
+
+.demo-box {
+  text-align: center;
+  font-size: 0.9rem;
+
+  p {
+    margin: 4px 0;
+    font-family: monospace;
+  }
+}

@@ -107,3 +107,16 @@ ion-title {
   display: block;
   padding: 4px 16px 8px;
 }
+
+.greeting {
+  margin: 0 0 12px;
+  color: var(--ion-color-tertiary-tint);
+}
+
+.task-thumb {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-inline-end: 12px;
+}

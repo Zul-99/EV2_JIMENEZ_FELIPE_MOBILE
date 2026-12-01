@@ -1,11 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { addIcons} from 'ionicons';
-import { trash, createOutline, cameraOutline, locationOutline } from 'ionicons/icons';
-import { Task } from '../models/task';
+import { trash, createOutline, cameraOutline, locationOutline, logOutOutline } from 'ionicons/icons';
+import { FotoTarea, Task } from '../models/task';
 import { Camera, CameraDirection, CameraResultType, CameraSource } from '@capacitor/camera';
+import { AuthService } from '../auth/auth.service';
 import { TaskService } from '../services/task.service';
 import { LocationService, Ubicacion } from '../services/location.service';
 import { IonHeader, IonToolbar, IonTitle, IonContent, IonList, 
@@ -44,13 +45,38 @@ export class HomePage {
   private taskService = inject(TaskService);
   private locationService = inject(LocationService);
   private alertController = inject(AlertController);
+  private auth = inject(AuthService);
+  private router = inject(Router);
 
   title = '';
   description = '';
-  editingTaskId: number | null = null;
+  editingTaskId: string | null = null;
+
+  /** true mientras se espera la respuesta de la API al guardar. */
+  readonly guardando = signal(false);
+  readonly esAdmin = this.auth.isAdmin;
+  readonly nombreUsuario = computed(() => this.auth.user()?.nombre ?? '');
 
   constructor() {
-    addIcons({ trash, createOutline, cameraOutline, locationOutline });
+    addIcons({ trash, createOutline, cameraOutline, locationOutline, logOutOutline });
+  }
+
+  /** Último error de la API al guardar o cargar tareas. */
+  get errorServidor(): string {
+    return this.taskService.error();
+  }
+
+  async cerrarSesion(): Promise<void> {
+    await this.auth.logout();
+    await this.router.navigateByUrl('/login');
+  }
+
+  tieneUbicacion(foto: FotoTarea | null | undefined): boolean {
+    return typeof foto?.latitude === 'number' && typeof foto?.longitude === 'number';
+  }
+
+  linkMapaDe(foto: FotoTarea): string {
+    return `https://www.google.com/maps/search/?api=1&query=${foto.latitude},${foto.longitude}`;
   }
 
   get tasks() {
@@ -68,19 +94,39 @@ export class HomePage {
   }
 
   get puedeGuardar(): boolean {
-    return !!this.title.trim() && !this.errorTarea;
+    return !!this.title.trim() && !this.errorTarea && !this.guardando() && !this.buscandoUbicacion();
   }
 
-  addTask() {
+  /** La foto recién tomada con su ubicación (si ya llegó), lista para adjuntarla a la tarea. */
+  private fotoParaGuardar(): FotoTarea | null {
+    const url = this.foto();
+    if (!url) return null;
+    const u = this.ubicacion();
+    return u ? { url, latitude: u.latitude, longitude: u.longitude, accuracy: u.accuracy } : { url };
+  }
+
+  async addTask(): Promise<void> {
     if (!this.puedeGuardar) return;
     const title = this.title.trim();
     const description = this.description.trim();
-    if (this.editingTaskId === null) {
-      this.taskService.add(title, description);
-    } else {
-      this.taskService.update({ id: this.editingTaskId, title, description });
+    const nueva = this.fotoParaGuardar();
+
+    this.guardando.set(true);
+    try {
+      if (this.editingTaskId === null) {
+        await this.taskService.add(title, description, nueva);
+      } else {
+        // Sin foto nueva, la tarea conserva la que ya tenía.
+        const actual = this.tasks.find(t => t.id === this.editingTaskId);
+        await this.taskService.update({ id: this.editingTaskId, title, description, foto: nueva ?? actual?.foto ?? null });
+      }
+    } finally {
+      this.guardando.set(false);
     }
+    if (this.taskService.error()) return; // se conserva el formulario para reintentar
     this.cancelEdit();
+    this.foto.set(undefined);
+    this.ubicacion.set(null);
   }
 
   editTask(task: Task): void {
@@ -95,7 +141,7 @@ export class HomePage {
     this.description = '';
   }
 
-  async deleteTask(id: number) {
+  async deleteTask(id: string) {
     const alert = await this.alertController.create({
       header: 'Borrar tarea',
       message: '¿Estás seguro que deseas borrar la tarea?',
@@ -104,8 +150,8 @@ export class HomePage {
         {
           text: 'Borrar',
           role: 'destructive',
-          handler: () => {
-            this.taskService.remove(id);
+          handler: async () => {
+            await this.taskService.remove(id);
             if (this.editingTaskId === id) this.cancelEdit();
           },
         },
@@ -148,15 +194,16 @@ export class HomePage {
 
     try {
       const image = await Camera.getPhoto({
-        quality: 80,
-        resultType: CameraResultType.Uri,
+        quality: 70,
+        width: 800, // la foto viaja a la API como data URL: se reduce para que pese poco
+        resultType: CameraResultType.DataUrl,
         // Siempre la cámara (no la galería). En el navegador abre la webcam con
         // @ionic/pwa-elements; si el equipo no tiene cámara, Capacitor ofrece elegir un archivo.
         source: CameraSource.Camera,
         direction: CameraDirection.Rear,
         webUseInput: false,
       });
-      this.foto.set(image.webPath);
+      this.foto.set(image.dataUrl);
     } catch {
       this.mensajeDispositivo.set('Error al tomar foto, por favor intentalo nuevamente.');
       return;

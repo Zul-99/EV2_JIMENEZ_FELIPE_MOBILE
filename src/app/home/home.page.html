@@ -2,12 +2,21 @@
   <ion-toolbar>
     <ion-title>Mis tareas</ion-title>
     <ion-buttons slot="end">
-      <ion-button routerLink="/users">Usuarios</ion-button>
+      @if (esAdmin()) {
+        <ion-button routerLink="/users">Usuarios</ion-button>
+      }
+      <ion-button (click)="cerrarSesion()" aria-label="Cerrar sesión">
+        <ion-icon slot="start" name="log-out-outline"></ion-icon>
+        Salir
+      </ion-button>
     </ion-buttons>
   </ion-toolbar>
 </ion-header>
 
 <ion-content class="ion-padding city-bg">
+  @if (nombreUsuario()) {
+    <p class="greeting">Hola, {{ nombreUsuario() }}</p>
+  }
 
   <!-- Formulario -->
   <div class="task-form glass-card">
@@ -22,6 +31,12 @@
     @if (errorTarea) {
       <ion-note color="danger" class="error">{{ errorTarea }}</ion-note>
     }
+    @if (errorServidor) {
+      <ion-note color="danger" class="error" role="alert">{{ errorServidor }}</ion-note>
+    }
+    @if (foto()) {
+      <ion-note class="error">La foto de la sección «Dispositivo» se adjuntará a esta tarea al guardarla.</ion-note>
+    }
     <ion-button class="add-button" expand="block" (click)="addTask()" [disabled]="!puedeGuardar">{{ editingTaskId === null ? 'Agregar' : 'Guardar cambios' }}</ion-button>
     @if (editingTaskId !== null) {
       <ion-button expand="block" fill="clear" (click)="cancelEdit()">Cancelar edición</ion-button>
@@ -33,9 +48,19 @@
   <ion-list class="task-list" lines="none">
     @for (task of tasks; track task.id) {
       <ion-item class="task-item glass-item">
+        @if (task.foto) {
+          <img slot="start" class="task-thumb" [src]="task.foto.url" alt="Foto de la tarea" />
+        }
         <ion-label>
           <h2>{{ task.title }}</h2>
           <p>{{ task.description }}</p>
+          @if (tieneUbicacion(task.foto)) {
+            <p>
+              <a [href]="linkMapaDe(task.foto!)" target="_blank" rel="noopener">
+                {{ task.foto!.latitude | number: '1.5-5' }}, {{ task.foto!.longitude | number: '1.5-5' }}
+              </a>
+            </p>
+          }
         </ion-label>
         <ion-button slot="end" fill="clear" (click)="editTask(task)" [attr.aria-label]="'Editar tarea ' + task.title">
           <ion-icon slot="icon-only" name="create-outline"></ion-icon>

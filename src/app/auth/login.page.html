@@ -1,0 +1,40 @@
+<ion-content class="ion-padding city-bg">
+  <div class="auth-wrap">
+    <h1 class="auth-title">Bienvenido</h1>
+    <p class="auth-subtitle">Inicia sesión para ver tus tareas</p>
+
+    <form [formGroup]="form" (ngSubmit)="entrar()" class="glass-card">
+      <ion-list lines="none">
+        <ion-item>
+          <ion-input formControlName="email" label="Correo" labelPlacement="floating" fill="outline" type="email" autocomplete="email"></ion-input>
+        </ion-item>
+        @if (form.controls.email.touched && form.controls.email.invalid) {
+          <ion-note color="danger" class="error">Ingresa tu correo.</ion-note>
+        }
+        <ion-item>
+          <ion-input formControlName="password" label="Contraseña" labelPlacement="floating" fill="outline" type="password" autocomplete="current-password"></ion-input>
+        </ion-item>
+        @if (form.controls.password.touched && form.controls.password.invalid) {
+          <ion-note color="danger" class="error">Ingresa tu contraseña.</ion-note>
+        }
+      </ion-list>
+
+      @if (error()) {
+        <ion-note color="danger" class="error" role="alert">{{ error() }}</ion-note>
+      }
+
+      <ion-button class="add-button" expand="block" type="submit" [disabled]="enviando()">
+        @if (enviando()) { <ion-spinner name="dots"></ion-spinner> } @else { Iniciar sesión }
+      </ion-button>
+      <ion-button expand="block" fill="outline" routerLink="/register">Crear usuario</ion-button>
+    </form>
+
+    @if (cuentaDemo; as demo) {
+      <div class="demo-box glass-card">
+        <strong>Cuenta de demostración (administrador)</strong>
+        <p>{{ demo.email }} · {{ demo.password }}</p>
+        <ion-button size="small" fill="clear" (click)="usarCuentaDemo()">Usar esta cuenta</ion-button>
+      </div>
+    }
+  </div>
+</ion-content>

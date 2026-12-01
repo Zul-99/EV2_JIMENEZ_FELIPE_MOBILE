@@ -1,53 +1,74 @@
-import { Injectable, effect, signal } from '@angular/core';
-import { Task } from '../models/task';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../environments/environment';
+import { AuthService } from '../auth/auth.service';
+import { mensajeDeError } from '../auth/auth.errors';
+import { FotoTarea, Task } from '../models/task';
 
-const STORAGE_KEY = 'tasks';
+const URL = `${environment.apiUrl}/tasks`;
 
-@Injectable({ providedIn: 'root'})
+/**
+ * Tareas del usuario conectado, guardadas en la API (MongoDB).
+ * Mantiene el mismo patrón de antes: un `signal` con la lista y métodos `getAll/add/update/remove`;
+ * las páginas casi no cambian, solo que las operaciones ahora son asíncronas.
+ */
+@Injectable({ providedIn: 'root' })
 export class TaskService {
-    // La lista parte con lo que haya guardado en localStorage (o vacía).
-    private readonly tasks = signal<Task[]>(loadFromStorage<Task>(STORAGE_KEY));
-    private nextId = Date.now();
+  private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
 
-    constructor() {
-        // Cada vez que cambia el signal, se guarda automáticamente en localStorage.
-        effect(() => saveToStorage(STORAGE_KEY, this.tasks()));
-    }
+  private readonly tasks = signal<Task[]>([]);
+  /** Último error de la API ('' si no hay). */
+  readonly error = signal('');
 
-    getAll(): Task[] {
-        return this.tasks();
-    }
+  constructor() {
+    // Al iniciar o cerrar sesión (o cambiar de usuario) se recarga o vacía la lista.
+    effect(() => {
+      const token = this.auth.token();
+      untracked(() => {
+        if (token) void this.load();
+        else this.tasks.set([]);
+      });
+    });
+  }
 
-    add(title: string, description: string): void {
-        const newTask: Task = { id: this.nextId++, title, description };
-        this.tasks.update(tasks => [...tasks, newTask]);
-    }
+  getAll(): Task[] {
+    return this.tasks();
+  }
 
-    remove(id: number): void {
-        this.tasks.update(tasks => tasks.filter(task => task.id !== id));
-    }
+  async load(): Promise<void> {
+    await this.ejecutar(async () => this.tasks.set(await firstValueFrom(this.http.get<Task[]>(URL))));
+  }
 
-    update(task: Task): void {
-        this.tasks.update(tasks => tasks.map(t => t.id === task.id ? { ...task } : t));
-    }
+  async add(title: string, description: string, foto: FotoTarea | null = null): Promise<void> {
+    await this.ejecutar(async () => {
+      const creada = await firstValueFrom(this.http.post<Task>(URL, { title, description, foto }));
+      this.tasks.update(tasks => [...tasks, creada]);
+    });
+  }
 
-}
+  async update(task: Task): Promise<void> {
+    await this.ejecutar(async () => {
+      const { id, title, description, foto } = task;
+      const editada = await firstValueFrom(this.http.put<Task>(`${URL}/${id}`, { title, description, foto: foto ?? null }));
+      this.tasks.update(tasks => tasks.map(t => (t.id === editada.id ? editada : t)));
+    });
+  }
 
-/** Lee una lista desde localStorage. Si no hay nada o el JSON está dañado, devuelve []. */
-export function loadFromStorage<T>(key: string): T[] {
+  async remove(id: string): Promise<void> {
+    await this.ejecutar(async () => {
+      await firstValueFrom(this.http.delete<void>(`${URL}/${id}`));
+      this.tasks.update(tasks => tasks.filter(task => task.id !== id));
+    });
+  }
+
+  private async ejecutar(operacion: () => Promise<void>): Promise<void> {
+    this.error.set('');
     try {
-        const data = JSON.parse(localStorage.getItem(key) ?? '[]');
-        return Array.isArray(data) ? data : [];
-    } catch {
-        return [];
+      await operacion();
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
     }
-}
-
-/** Guarda una lista en localStorage como JSON. */
-export function saveToStorage<T>(key: string, items: readonly T[]): void {
-    try {
-        localStorage.setItem(key, JSON.stringify(items));
-    } catch {
-        // Si el almacenamiento no está disponible (modo privado, sin espacio), la app sigue funcionando en memoria.
-    }
+  }
 }

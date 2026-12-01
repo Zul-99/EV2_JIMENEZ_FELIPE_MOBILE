@@ -1,0 +1,59 @@
+<ion-content class="ion-padding city-bg">
+  <div class="auth-wrap">
+    <h1 class="auth-title">Crear usuario</h1>
+    <p class="auth-subtitle">Tendrás tus propias tareas, separadas de las de otros usuarios</p>
+
+    <form [formGroup]="form" (ngSubmit)="registrar()" class="glass-card">
+      <ion-list lines="none">
+        <ion-item>
+          <ion-input formControlName="nombre" label="Nombre" labelPlacement="floating" fill="outline" type="text" autocomplete="name" [maxlength]="nombreMax" [counter]="true"></ion-input>
+        </ion-item>
+        @if (form.controls.nombre.touched && form.controls.nombre.invalid) {
+          <ion-note color="danger" class="error">
+            {{ form.controls.nombre.hasError('maxlength') ? 'El nombre admite máximo ' + nombreMax + ' caracteres.' : 'El nombre es obligatorio (mínimo 2 caracteres).' }}
+          </ion-note>
+        }
+
+        <ion-item>
+          <ion-input formControlName="email" label="Correo" labelPlacement="floating" fill="outline" type="email" autocomplete="email" [maxlength]="emailMax"></ion-input>
+        </ion-item>
+        @if (form.controls.email.touched && form.controls.email.invalid) {
+          <ion-note color="danger" class="error">
+            @if (form.controls.email.hasError('required')) {
+              El correo es obligatorio.
+            } @else if (form.controls.email.hasError('maxlength')) {
+              El correo admite máximo {{ emailMax }} caracteres.
+            } @else {
+              Ingresa un correo válido (ej: nombre&#64;correo.cl).
+            }
+          </ion-note>
+        }
+
+        <ion-item>
+          <ion-input formControlName="password" label="Contraseña" labelPlacement="floating" fill="outline" type="password" autocomplete="new-password" helperText="Mínimo 8 caracteres, una mayúscula y un número"></ion-input>
+        </ion-item>
+        @if (form.controls.password.touched && form.controls.password.invalid) {
+          <ion-note color="danger" class="error">{{ errorPassword(form.controls.password) }}</ion-note>
+        }
+
+        <ion-item>
+          <ion-input formControlName="confirmacion" label="Repite la contraseña" labelPlacement="floating" fill="outline" type="password" autocomplete="new-password"></ion-input>
+        </ion-item>
+        @if (form.controls.confirmacion.touched && (form.controls.confirmacion.invalid || form.hasError('noCoincide'))) {
+          <ion-note color="danger" class="error">
+            {{ form.controls.confirmacion.hasError('required') ? 'Repite la contraseña.' : 'Las contraseñas no coinciden.' }}
+          </ion-note>
+        }
+      </ion-list>
+
+      @if (error()) {
+        <ion-note color="danger" class="error" role="alert">{{ error() }}</ion-note>
+      }
+
+      <ion-button class="add-button" expand="block" type="submit" [disabled]="enviando()">
+        @if (enviando()) { <ion-spinner name="dots"></ion-spinner> } @else { Registrarme }
+      </ion-button>
+      <ion-button expand="block" fill="clear" routerLink="/login">Ya tengo cuenta</ion-button>
+    </form>
+  </div>
+</ion-content>

@@ -1,0 +1,94 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Preferences } from '@capacitor/preferences';
+import { Observable, firstValueFrom } from 'rxjs';
+import { environment } from '../../environments/environment';
+import { Rol, User } from '../models/user';
+
+const TOKEN_KEY = 'token';
+
+interface RespuestaAuth {
+  token: string;
+  user: User;
+}
+
+/** Lee el payload del JWT (Base64url). Solo sirve para mostrar/ocultar pantallas: la API es quien autoriza. */
+export function leerPayload(token: string | null): { sub: string; rol: Rol; exp?: number } | null {
+  if (!token) return null;
+  try {
+    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = new TextDecoder().decode(Uint8Array.from(atob(base64), c => c.charCodeAt(0)));
+    const payload = JSON.parse(json);
+    return payload && typeof payload.sub === 'string' ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+export const leerRol = (token: string | null): Rol | null => leerPayload(token)?.rol ?? null;
+
+export function tokenVigente(token: string | null): boolean {
+  const payload = leerPayload(token);
+  return !!payload && (payload.exp === undefined || payload.exp * 1000 > Date.now());
+}
+
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private readonly http = inject(HttpClient);
+
+  readonly token = signal<string | null>(null);
+  readonly user = signal<User | null>(null);
+  readonly rol = computed(() => leerRol(this.token()));
+  readonly isLoggedIn = computed(() => !!this.token());
+  readonly isAdmin = computed(() => this.rol() === 'admin');
+
+  /** Al abrir la app: recupera el token guardado (si sigue vigente) y los datos del usuario. */
+  async restore(): Promise<void> {
+    let guardado: string | null = null;
+    try {
+      guardado = (await Preferences.get({ key: TOKEN_KEY })).value;
+    } catch {
+      return;
+    }
+    if (!tokenVigente(guardado)) {
+      if (guardado) await this.logout();
+      return;
+    }
+    this.token.set(guardado);
+    try {
+      this.user.set(await firstValueFrom(this.http.get<User>(`${environment.apiUrl}/auth/me`)));
+    } catch {
+      // Si la API no responde, se mantiene la sesión; un 401 cierra la sesión desde el interceptor.
+    }
+  }
+
+  login(email: string, password: string): Promise<void> {
+    return this.abrirSesion(this.http.post<RespuestaAuth>(`${environment.apiUrl}/auth/login`, { email, password }));
+  }
+
+  register(nombre: string, email: string, password: string): Promise<void> {
+    return this.abrirSesion(
+      this.http.post<RespuestaAuth>(`${environment.apiUrl}/auth/register`, { nombre, email, password }));
+  }
+
+  async logout(): Promise<void> {
+    this.token.set(null);
+    this.user.set(null);
+    try {
+      await Preferences.remove({ key: TOKEN_KEY });
+    } catch {
+      // Sin almacenamiento disponible: la sesión en memoria ya se cerró.
+    }
+  }
+
+  private async abrirSesion(peticion: Observable<RespuestaAuth>): Promise<void> {
+    const { token, user } = await firstValueFrom(peticion);
+    try {
+      await Preferences.set({ key: TOKEN_KEY, value: token });
+    } catch {
+      // Sin almacenamiento: la sesión dura mientras la app esté abierta.
+    }
+    this.token.set(token);
+    this.user.set(user);
+  }
+}
