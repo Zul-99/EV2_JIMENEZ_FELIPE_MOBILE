@@ -10,7 +10,7 @@ describe('LoginPage', () => {
   let component: LoginPage;
   let fixture: ComponentFixture<LoginPage>;
   let auth: AuthService;
-  let navegar: ReturnType<typeof vi.spyOn>;
+  let navegar: ReturnType<typeof jest.spyOn>;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -18,7 +18,7 @@ describe('LoginPage', () => {
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
     auth = TestBed.inject(AuthService);
-    navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    navegar = jest.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     fixture = TestBed.createComponent(LoginPage);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -38,14 +38,14 @@ describe('LoginPage', () => {
   });
 
   it('does not call the API with an empty form', async () => {
-    const login = vi.spyOn(auth, 'login');
+    const login = jest.spyOn(auth, 'login');
     await component.entrar();
     expect(login).not.toHaveBeenCalled();
     expect(component.form.touched).toBe(true);
   });
 
   it('goes to /home after a successful login', async () => {
-    vi.spyOn(auth, 'login').mockResolvedValue();
+    jest.spyOn(auth, 'login').mockResolvedValue();
     component.form.setValue({ email: ' ana@correo.cl ', password: 'Clave1234' });
     await component.entrar();
     expect(auth.login).toHaveBeenCalledWith('ana@correo.cl', 'Clave1234');
@@ -54,7 +54,7 @@ describe('LoginPage', () => {
 
   it('shows the server message and stays on the page when login fails', async () => {
     const { HttpErrorResponse } = await import('@angular/common/http');
-    vi.spyOn(auth, 'login').mockRejectedValue(
+    jest.spyOn(auth, 'login').mockRejectedValue(
       new HttpErrorResponse({ status: 401, error: { error: 'Credenciales inválidas' } }));
     component.form.setValue({ email: 'ana@correo.cl', password: 'mala' });
     await component.entrar();

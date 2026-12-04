@@ -1,3 +1,4 @@
+import { waitFor } from '../testing/wait-for';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -37,7 +38,7 @@ describe('UsersPage', () => {
     component = fixture.componentInstance;
     fixture.detectChanges(); // ngOnInit → GET /users
     http.expectOne(URL).flush([admin, ana]);
-    await vi.waitFor(() => expect(component.users).toHaveLength(2));
+    await waitFor(() => expect(component.users).toHaveLength(2));
     await fixture.whenStable();
   });
 
@@ -63,7 +64,7 @@ describe('UsersPage', () => {
     const req = http.expectOne(`${URL}/u1`);
     expect(req.request.method).toBe('DELETE');
     req.flush(null, { status: 204, statusText: 'No Content' });
-    await vi.waitFor(() => expect(component.users).toHaveLength(1));
+    await waitFor(() => expect(component.users).toHaveLength(1));
     await fixture.whenStable();
     // La pantalla debe actualizarse sola, sin otro clic.
     expect(fixture.nativeElement.textContent).not.toContain('ana@correo.cl');

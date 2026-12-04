@@ -9,12 +9,12 @@ function posicion(latitude: number, longitude: number, accuracy: number): Positi
 describe('LocationService', () => {
   let service: LocationService;
   let enviar: (pos: Position | null, err?: unknown) => void;
-  let getCurrentPosition: ReturnType<typeof vi.fn<() => Promise<Position>>>;
-  let clearWatch: ReturnType<typeof vi.fn<(opts: { id: string }) => Promise<void>>>;
+  let getCurrentPosition: ReturnType<typeof jest.fn<() => Promise<Position>>>;
+  let clearWatch: ReturnType<typeof jest.fn<(opts: { id: string }) => Promise<void>>>;
 
   beforeEach(() => {
-    clearWatch = vi.fn(async (_opts: { id: string }) => undefined);
-    getCurrentPosition = vi.fn(async () => posicion(9, 9, 1500));
+    clearWatch = jest.fn(async (_opts: { id: string }) => undefined);
+    getCurrentPosition = jest.fn(async () => posicion(9, 9, 1500));
     // GPS falso: guarda el callback para "enviar" lecturas desde el test.
     const fakeGeolocation = {
       watchPosition: async (_opts: unknown, callback: typeof enviar) => {
@@ -39,17 +39,17 @@ describe('LocationService', () => {
   });
 
   it('returns the best reading when time runs out', async () => {
-    vi.useFakeTimers();
+    jest.useFakeTimers();
     try {
       const resultado = service.obtenerMejorUbicacion(20, 5000);
       await Promise.resolve();
       enviar(posicion(1, 1, 300));
       enviar(posicion(2, 2, 80));
       enviar(posicion(3, 3, 150)); // peor que la anterior: se ignora
-      await vi.advanceTimersByTimeAsync(5000);
+      await jest.advanceTimersByTimeAsync(5000);
       expect(await resultado).toEqual({ latitude: 2, longitude: 2, accuracy: 80 });
     } finally {
-      vi.useRealTimers();
+      jest.useRealTimers();
     }
   });
 
@@ -62,45 +62,45 @@ describe('LocationService', () => {
   });
 
   it('falls back to a low accuracy reading when no reading arrives', async () => {
-    vi.useFakeTimers();
+    jest.useFakeTimers();
     try {
       const resultado = service.obtenerMejorUbicacion(20, 5000);
       await Promise.resolve();
       enviar(null, { code: 3, message: 'Timeout expired' });
-      await vi.advanceTimersByTimeAsync(5000);
+      await jest.advanceTimersByTimeAsync(5000);
       expect(await resultado).toEqual({ latitude: 9, longitude: 9, accuracy: 1500 });
       expect(getCurrentPosition).toHaveBeenCalled();
     } finally {
-      vi.useRealTimers();
+      jest.useRealTimers();
     }
   });
 
   it('uses a recent (not stale) cache window for the low accuracy fallback', async () => {
-    vi.useFakeTimers();
+    jest.useFakeTimers();
     try {
       const resultado = service.obtenerMejorUbicacion(20, 5000);
       await Promise.resolve();
-      await vi.advanceTimersByTimeAsync(5000);
+      await jest.advanceTimersByTimeAsync(5000);
       await resultado;
       const opciones = getCurrentPosition.mock.calls[0] as unknown as [{ maximumAge: number; enableHighAccuracy: boolean }];
       expect(opciones[0].enableHighAccuracy).toBe(false);
       expect(opciones[0].maximumAge).toBeLessThanOrEqual(30000);
     } finally {
-      vi.useRealTimers();
+      jest.useRealTimers();
     }
   });
 
   it('does not use the fallback when there was at least one reading', async () => {
-    vi.useFakeTimers();
+    jest.useFakeTimers();
     try {
       const resultado = service.obtenerMejorUbicacion(20, 5000);
       await Promise.resolve();
       enviar(posicion(1, 1, 500));
-      await vi.advanceTimersByTimeAsync(5000);
+      await jest.advanceTimersByTimeAsync(5000);
       expect(await resultado).toEqual({ latitude: 1, longitude: 1, accuracy: 500 });
       expect(getCurrentPosition).not.toHaveBeenCalled();
     } finally {
-      vi.useRealTimers();
+      jest.useRealTimers();
     }
   });
 

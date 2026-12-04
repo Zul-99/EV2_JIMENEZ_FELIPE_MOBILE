@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "vitest run"
+    "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -19,8 +19,17 @@
     "mongoose": "^9.13.1"
   },
   "devDependencies": {
+    "cross-env": "^10.1.0",
+    "jest": "^30.5.2",
     "mongodb-memory-server": "^11.4.0",
-    "supertest": "^7.3.2",
-    "vitest": "^5.1.2"
+    "supertest": "^7.3.2"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testTimeout": 120000,
+    "transform": {},
+    "testMatch": [
+      "<rootDir>/test/**/*.test.js"
+    ]
   }
 }

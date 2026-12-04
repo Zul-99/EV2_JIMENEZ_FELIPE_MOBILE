@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { createApp, parseTrustProxy } from '../src/app.js';
 import { firmarToken } from '../src/auth.js';
 import { Task, User } from '../src/models.js';
@@ -272,18 +272,18 @@ describe('trust proxy', () => {
 });
 
 describe('registro concurrente', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => jest.restoreAllMocks());
 
   it('un error E11000 al guardar (carrera por correo duplicado) devuelve 409', async () => {
-    vi.spyOn(User, 'create').mockRejectedValueOnce(Object.assign(new Error('E11000 duplicate key'), { code: 11000 }));
+    jest.spyOn(User, 'create').mockRejectedValueOnce(Object.assign(new Error('E11000 duplicate key'), { code: 11000 }));
     const res = await registrar('carrera@correo.cl');
     expect(res.status).toBe(409);
     expect(res.body.error).toBe('Correo ya registrado');
   });
 
   it('otros errores al guardar siguen siendo 500', async () => {
-    vi.spyOn(User, 'create').mockRejectedValueOnce(new Error('boom'));
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(User, 'create').mockRejectedValueOnce(new Error('boom'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
     expect((await registrar('otro@correo.cl')).status).toBe(500);
   });
 });

@@ -9,7 +9,7 @@ describe('RegisterPage', () => {
   let component: RegisterPage;
   let fixture: ComponentFixture<RegisterPage>;
   let auth: AuthService;
-  let navegar: ReturnType<typeof vi.spyOn>;
+  let navegar: ReturnType<typeof jest.spyOn>;
 
   const llenar = (valores: Partial<Record<'nombre' | 'email' | 'password' | 'confirmacion', string>> = {}) =>
     component.form.setValue({
@@ -21,14 +21,14 @@ describe('RegisterPage', () => {
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
     auth = TestBed.inject(AuthService);
-    navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    navegar = jest.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     fixture = TestBed.createComponent(RegisterPage);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
 
   it('registers with trimmed values and goes to /home', async () => {
-    const registrar = vi.spyOn(auth, 'register').mockResolvedValue();
+    const registrar = jest.spyOn(auth, 'register').mockResolvedValue();
     llenar({ nombre: '  Ana  ', email: ' ana@correo.cl ' });
     await component.registrar();
     expect(registrar).toHaveBeenCalledWith('Ana', 'ana@correo.cl', 'Clave1234');
@@ -43,7 +43,7 @@ describe('RegisterPage', () => {
     ['contraseña sin número', { password: 'ClaveClave', confirmacion: 'ClaveClave' }],
     ['confirmación distinta', { confirmacion: 'Clave12345' }],
   ])('rejects %s', async (_caso, valores) => {
-    const registrar = vi.spyOn(auth, 'register').mockResolvedValue();
+    const registrar = jest.spyOn(auth, 'register').mockResolvedValue();
     llenar(valores);
     await component.registrar();
     expect(registrar).not.toHaveBeenCalled();
@@ -59,7 +59,7 @@ describe('RegisterPage', () => {
 
   it('shows the API error (e.g. duplicated email)', async () => {
     const { HttpErrorResponse } = await import('@angular/common/http');
-    vi.spyOn(auth, 'register').mockRejectedValue(
+    jest.spyOn(auth, 'register').mockRejectedValue(
       new HttpErrorResponse({ status: 409, error: { error: 'Correo ya registrado' } }));
     llenar();
     await component.registrar();

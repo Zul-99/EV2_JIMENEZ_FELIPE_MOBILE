@@ -1,3 +1,4 @@
+import { waitFor } from '../testing/wait-for';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -44,7 +45,7 @@ describe('TaskService', () => {
     auth.token.set('token-1');
     TestBed.tick();
     http.expectOne(URL).flush({}, { status: 500, statusText: 'Server Error' });
-    await vi.waitFor(() => expect(service.error()).not.toBe(''));
+    await waitFor(() => expect(service.error()).not.toBe(''));
 
     auth.token.set(null);
     TestBed.tick();

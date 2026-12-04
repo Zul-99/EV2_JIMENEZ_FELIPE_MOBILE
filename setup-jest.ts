@@ -1,6 +1,8 @@
-// Polyfills for running unit tests under jsdom (the default Vitest environment).
-// Ionic components such as ion-menu and ion-split-pane query `window.matchMedia`,
-// which jsdom does not implement.
+import { setupZonelessTestEnv } from 'jest-preset-angular/setup-env/zoneless';
+
+setupZonelessTestEnv();
+
+// jsdom no implementa `window.matchMedia`, que consultan componentes de Ionic (ion-menu, ion-split-pane).
 if (!window.matchMedia) {
   window.matchMedia = (query: string): MediaQueryList =>
     ({
@@ -15,8 +17,8 @@ if (!window.matchMedia) {
     }) as MediaQueryList;
 }
 
-// Se limpia el almacenamiento antes de cada test. Se mantiene: Preferences (el token de sesión) usa
-// localStorage en el navegador/jsdom, y un token de un test no debe aparecer en el siguiente.
+// Se limpia el almacenamiento antes de cada test. Preferences (el token de sesión) usa localStorage
+// en jsdom, y un token de un test no debe aparecer en el siguiente.
 beforeEach(() => {
   localStorage.clear();
 });

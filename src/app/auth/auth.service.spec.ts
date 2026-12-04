@@ -1,3 +1,4 @@
+import { waitFor } from '../testing/wait-for';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -83,7 +84,7 @@ describe('AuthService', () => {
     const vigente = jwtFalso({ sub: 'u1', rol: 'user', exp: enUnaHora() });
     await Preferences.set({ key: 'token', value: vigente });
     const restaurando = auth.restore();
-    await vi.waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`).flush(usuario));
+    await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`).flush(usuario));
     await restaurando;
     expect(auth.token()).toBe(vigente);
     expect(auth.user()?.email).toBe('ana@correo.cl');
@@ -96,14 +97,14 @@ describe('AuthService', () => {
   });
 
   it('closes the session when /auth/me answers 401 while restoring', async () => {
-    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const navegar = jest.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const vigente = jwtFalso({ sub: 'u1', rol: 'user', exp: enUnaHora() });
     await Preferences.set({ key: 'token', value: vigente });
     const restaurando = auth.restore();
-    await vi.waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`)
+    await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`)
       .flush({ error: 'x' }, { status: 401, statusText: 'Unauthorized' }));
     await restaurando;
-    await vi.waitFor(() => expect(navegar).toHaveBeenCalled());
+    await waitFor(() => expect(navegar).toHaveBeenCalled());
     expect(auth.isLoggedIn()).toBe(false);
     expect(auth.perfilPendiente()).toBe(false);
     expect((await Preferences.get({ key: 'token' })).value).toBeNull();
@@ -113,7 +114,7 @@ describe('AuthService', () => {
     const vigente = jwtFalso({ sub: 'u1', rol: 'user', exp: enUnaHora() });
     await Preferences.set({ key: 'token', value: vigente });
     const restaurando = auth.restore();
-    await vi.waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`)
+    await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`)
       .flush({}, { status: 503, statusText: 'Service Unavailable' }));
     await restaurando;
     expect(auth.isLoggedIn()).toBe(true);
@@ -121,7 +122,7 @@ describe('AuthService', () => {
     expect(auth.perfilPendiente()).toBe(true);
 
     const reintento = auth.cargarPerfil();
-    await vi.waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`).flush(usuario));
+    await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`).flush(usuario));
     await reintento;
     expect(auth.user()?.email).toBe('ana@correo.cl');
     expect(auth.perfilPendiente()).toBe(false);
@@ -148,11 +149,11 @@ describe('AuthService', () => {
 
   it('closes the session and goes to /login when the API answers 401', async () => {
     const router = TestBed.inject(Router);
-    const navegar = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const navegar = jest.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     auth.token.set('vencido');
     TestBed.inject(HttpClient).get(`${environment.apiUrl}/tasks`).subscribe({ error: () => undefined });
     http.expectOne(`${environment.apiUrl}/tasks`).flush({}, { status: 401, statusText: 'Unauthorized' });
-    await vi.waitFor(() => expect(navegar).toHaveBeenCalledWith('/login'));
+    await waitFor(() => expect(navegar).toHaveBeenCalledWith('/login'));
     expect(auth.isLoggedIn()).toBe(false);
   });
 

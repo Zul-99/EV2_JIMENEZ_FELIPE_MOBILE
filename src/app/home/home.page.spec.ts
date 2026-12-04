@@ -10,9 +10,9 @@ import { TaskService } from '../services/task.service';
 import { LocationService, Ubicacion } from '../services/location.service';
 
 // El plugin real es un proxy de Capacitor (no se puede espiar): se reemplaza solo `getPhoto`.
-vi.mock('@capacitor/camera', async importOriginal => ({
-  ...(await importOriginal<typeof import('@capacitor/camera')>()),
-  Camera: { getPhoto: vi.fn() },
+jest.mock('@capacitor/camera', () => ({
+  ...jest.requireActual<typeof import('@capacitor/camera')>('@capacitor/camera'),
+  Camera: { getPhoto: jest.fn() },
 }));
 
 /** TaskService en memoria: aquí se prueba la página, no la API (eso está en task.service.spec.ts). */
@@ -149,7 +149,7 @@ describe('HomePage', () => {
     await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('Usuarios');
 
-    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const navegar = jest.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     await component.cerrarSesion();
     expect(auth.isLoggedIn()).toBe(false);
     expect(navegar).toHaveBeenCalledWith('/login');
@@ -279,7 +279,7 @@ describe('HomePage', () => {
       let busquedaIniciada = false;
       ubicacionFalsa = async () => { busquedaIniciada = true; return { latitude: 1, longitude: 2, accuracy: 5 }; };
       let busquedaAlAbrirCamara = false;
-      vi.mocked(Camera.getPhoto).mockImplementation(async () => {
+      jest.mocked(Camera.getPhoto).mockImplementation(async () => {
         busquedaAlAbrirCamara = busquedaIniciada;
         return foto as never;
       });
@@ -293,7 +293,7 @@ describe('HomePage', () => {
       let senal: AbortSignal | undefined;
       let resolver!: (u: Ubicacion) => void;
       ubicacionFalsa = (cancelacion) => { senal = cancelacion; return new Promise(resolve => (resolver = resolve)); };
-      vi.mocked(Camera.getPhoto).mockRejectedValue(new Error('User cancelled photos app'));
+      jest.mocked(Camera.getPhoto).mockRejectedValue(new Error('User cancelled photos app'));
       await component.tomarFoto();
       expect(senal?.aborted).toBe(true);
       resolver({ latitude: 1, longitude: 1, accuracy: 5 });
@@ -307,7 +307,7 @@ describe('HomePage', () => {
     it('a camera failure shows the error message and discards the search', async () => {
       let senal: AbortSignal | undefined;
       ubicacionFalsa = (cancelacion) => { senal = cancelacion; return new Promise(() => undefined); };
-      vi.mocked(Camera.getPhoto).mockRejectedValue(new Error('Camera not available'));
+      jest.mocked(Camera.getPhoto).mockRejectedValue(new Error('Camera not available'));
       await component.tomarFoto();
       expect(senal?.aborted).toBe(true);
       expect(component.mensajeDispositivo()).toContain('Error al tomar foto');

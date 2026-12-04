@@ -1,0 +1,99 @@
+12-04 19:37:48.222   186   186 D vold    : Copying 8 blocks at offset 295763968
+12-04 19:37:48.444   186   186 D vold    : Copying 8 blocks at offset 336396288
+12-04 19:37:48.756   186   186 D vold    : Copying 8 blocks at offset 397639680
+12-04 19:37:48.759   186   186 D vold    : Copying 8 blocks at offset 398163968
+12-04 19:37:49.293   186   186 D vold    : Copying 8 blocks at offset 4698963968
+12-04 19:37:49.668   186   186 D vold    : Copying 8 blocks at offset 8590163968
+12-04 19:44:40.276   302   302 D Zygote  : Forked child process 6396
+12-04 19:44:40.280  6396  6396 I ejimenez.tarea: Late-enabling -Xcheck:jni
+12-04 19:44:40.284   517   561 I ActivityManager: Start proc 6396:cl.felipejimenez.tareas/u0a154 for pre-top-activity {cl.felipejimenez.tareas/cl.felipejimenez.tareas.MainActivity}
+12-04 19:44:40.290  6396  6396 I ejimenez.tarea: Unquickening 12 vdex files!
+12-04 19:44:40.292  6396  6396 W ejimenez.tarea: Unexpected CPU variant for X86 using defaults: x86
+12-04 19:44:40.302  1882  1910 I adbd    : jdwp connection from 6396
+12-04 19:44:40.638  6396  6396 D NetworkSecurityConfig: No Network Security Config specified, using platform default
+12-04 19:44:40.638  6396  6396 D NetworkSecurityConfig: No Network Security Config specified, using platform default
+12-04 19:44:40.679  6396  6485 D libEGL  : loaded /vendor/lib/egl/libEGL_emulation.so
+12-04 19:44:40.680  6396  6485 D libEGL  : loaded /vendor/lib/egl/libGLESv1_CM_emulation.so
+12-04 19:44:40.683  6396  6485 D libEGL  : loaded /vendor/lib/egl/libGLESv2_emulation.so
+12-04 19:44:40.719  6396  6396 D AppCompatDelegate: Checking for metadata for AppLocalesMetadataHolderService : Service not found
+12-04 19:44:40.772  6396  6396 W ejimenez.tarea: Accessing hidden method Landroid/view/ViewGroup;->makeOptionalFitsSystemWindows()V (greylist, reflection, allowed)
+12-04 19:44:40.780  6396  6396 I WebViewFactory: Loading com.google.android.webview version 83.0.4103.106 (code 410410681)
+12-04 19:44:40.782  6396  6396 I ejimenez.tarea: The ClassLoaderContext is a special shared library.
+12-04 19:44:40.783  6396  6396 D nativeloader: classloader namespace configured for unbundled product apk. library_path=/product/app/WebViewGoogle/lib/x86:/product/app/WebViewGoogle/WebViewGoogle.apk!/lib/x86:/product/app/TrichromeLibrary/TrichromeLibrary.apk!/lib/x86:/product/lib:/system/product/lib
+12-04 19:44:40.792  6396  6396 I ejimenez.tarea: The ClassLoaderContext is a special shared library.
+12-04 19:44:40.793  6396  6396 D nativeloader: classloader namespace configured for unbundled product apk. library_path=/product/app/WebViewGoogle/lib/x86:/product/app/WebViewGoogle/WebViewGoogle.apk!/lib/x86:/product/app/TrichromeLibrary/TrichromeLibrary.apk!/lib/x86:/product/lib:/system/product/lib
+12-04 19:44:40.811  6396  6396 I cr_LibraryLoader: Loaded native library version number "83.0.4103.106"
+12-04 19:44:40.811  6396  6396 I cr_CachingUmaRecorder: Flushed 3 samples from 3 histograms.
+12-04 19:44:40.812  6396  6396 I TetheringManager: registerTetheringEventCallback:cl.felipejimenez.tareas
+12-04 19:44:40.877   517  3123 D ConnectivityService: requestNetwork for uid/pid:10154/6396 NetworkRequest [ TRACK_DEFAULT id=46, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10154 AdministratorUids: [] RequestorUid: 10154 RequestorPackageName: cl.felipejimenez.tareas] ]
+12-04 19:44:40.901  6396  6396 D Capacitor: Starting BridgeActivity
+12-04 19:44:40.923  6396  6396 D Capacitor: Registering plugin instance: CapacitorCookies
+12-04 19:44:40.927  6396  6396 D Capacitor: Registering plugin instance: WebView
+12-04 19:44:40.928  6396  6396 D Capacitor: Registering plugin instance: CapacitorHttp
+12-04 19:44:40.928  6396  6396 D Capacitor: Registering plugin instance: SystemBars
+12-04 19:44:40.931  6396  6396 D Capacitor: Registering plugin instance: App
+12-04 19:44:40.931  6396  6396 D Capacitor: Registering plugin instance: Camera
+12-04 19:44:40.945  6396  6396 D Capacitor: Registering plugin instance: Geolocation
+12-04 19:44:40.988  6396  6396 D Capacitor: Registering plugin instance: Haptics
+12-04 19:44:40.989  6396  6396 D Capacitor: Registering plugin instance: Keyboard
+12-04 19:44:40.990  6396  6396 D Capacitor: Registering plugin instance: Preferences
+12-04 19:44:40.991  6396  6396 D Capacitor: Registering plugin instance: StatusBar
+12-04 19:44:40.997  6396  6396 V Capacitor/StatusBarPlugin: Notifying listeners for event statusBarOverlayChanged
+12-04 19:44:40.997  6396  6396 D Capacitor/StatusBarPlugin: No listeners found for event statusBarOverlayChanged
+12-04 19:44:40.998  6396  6396 V Capacitor/StatusBarPlugin: Notifying listeners for event statusBarOverlayChanged
+12-04 19:44:40.998  6396  6396 D Capacitor/StatusBarPlugin: No listeners found for event statusBarOverlayChanged
+12-04 19:44:41.008  6396  6396 W Capacitor: Unable to read file at path public/plugins
+12-04 19:44:41.011  6396  6396 D Capacitor: Loading app at http://localhost
+12-04 19:44:41.015  6396  6513 W ejimenez.tarea: Accessing hidden method Landroid/media/AudioManager;->getOutputLatency(I)I (greylist, reflection, allowed)
+12-04 19:44:41.020  6396  6513 W cr_media: Requires BLUETOOTH permission
+12-04 19:44:41.072  6396  6536 D HostConnection: HostConnection::get() New Host Connection established 0xf01aaf60, tid 6536
+12-04 19:44:41.077  6396  6536 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_native_sync_v3 ANDROID_EMU_native_sync_v4 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_2 
+12-04 19:44:41.079  6396  6536 E chromium: [ERROR:gl_surface_egl.cc(549)] eglChooseConfig failed with error EGL_SUCCESS
+12-04 19:44:41.087  6396  6396 D Capacitor: App started
+12-04 19:44:41.089  6396  6396 D Capacitor/AppPlugin: Firing change: true
+12-04 19:44:41.089  6396  6396 V Capacitor/AppPlugin: Notifying listeners for event appStateChange
+12-04 19:44:41.089  6396  6396 D Capacitor/AppPlugin: No listeners found for event appStateChange
+12-04 19:44:41.089  6396  6396 D Capacitor: App resumed
+12-04 19:44:41.103  6396  6500 D Capacitor: Handling local request: http://localhost/
+12-04 19:44:41.106  6396  6536 D EGL_emulation: eglCreateContext: 0xf01ab890: maj 2 min 0 rcv 2
+12-04 19:44:41.107  6396  6536 D EGL_emulation: eglMakeCurrent: 0xf01ab890: ver 2 0 (tinfo 0xc05bcad0) (first time)
+12-04 19:44:41.122  6396  6536 E chromium: [ERROR:gl_surface_egl.cc(549)] eglChooseConfig failed with error EGL_SUCCESS
+12-04 19:44:41.135  6396  6483 D HostConnection: HostConnection::get() New Host Connection established 0xf01a90c0, tid 6483
+12-04 19:44:41.137  6396  6483 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_native_sync_v3 ANDROID_EMU_native_sync_v4 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_2 
+12-04 19:44:41.137  6396  6483 W OpenGLRenderer: Failed to choose config with EGL_SWAP_BEHAVIOR_PRESERVED, retrying without...
+12-04 19:44:41.142  6396  6483 D EGL_emulation: eglCreateContext: 0xf01ac7e0: maj 2 min 0 rcv 2
+12-04 19:44:41.170  6396  6483 D EGL_emulation: eglMakeCurrent: 0xf01ac7e0: ver 2 0 (tinfo 0xc05b1dd0) (first time)
+12-04 19:44:41.183  6396  6483 I Gralloc4: mapper 4.x is not supported
+12-04 19:44:41.184  6396  6483 D HostConnection: createUnique: call
+12-04 19:44:41.184  6396  6483 D HostConnection: HostConnection::get() New Host Connection established 0xf01adc00, tid 6483
+12-04 19:44:41.184  6396  6483 D goldfish-address-space: allocate: Ask for block of size 0x100
+12-04 19:44:41.184  6396  6483 D goldfish-address-space: allocate: ioctl allocate returned offset 0x3f7ffe000 size 0x2000
+12-04 19:44:41.187  6396  6483 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_native_sync_v3 ANDROID_EMU_native_sync_v4 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_2 
+12-04 19:44:41.211  6396  6536 I VideoCapabilities: Unsupported profile 4 for video/mp4v-es
+12-04 19:44:41.213  6396  6536 W cr_MediaCodecUtil: HW encoder for video/avc is not available on this device.
+12-04 19:44:41.220  6396  6536 D EGL_emulation: eglCreateContext: 0xf01ac460: maj 2 min 0 rcv 2
+12-04 19:44:41.271  6396  6396 E Capacitor/Console: File:  - Line 6 - Msg: Error injecting safe area CSS: TypeError: Cannot read property 'style' of null
+12-04 19:44:41.276  6396  6500 D Capacitor: Handling local request: http://localhost/styles.css
+12-04 19:44:41.276  6396  6520 D Capacitor: Handling local request: http://localhost/chunk-JMCUGNV3.js
+12-04 19:44:41.280  6396  6509 D Capacitor: Handling local request: http://localhost/chunk-SQNVDFAP.js
+12-04 19:44:41.281  6396  6510 D Capacitor: Handling local request: http://localhost/chunk-AL4RH4XE.js
+12-04 19:44:41.283  6396  6396 E Capacitor/Console: File:  - Line 6 - Msg: Error injecting safe area CSS: TypeError: Cannot read property 'style' of null
+12-04 19:44:41.283  6396  6396 E Capacitor/Console: File:  - Line 6 - Msg: Error injecting safe area CSS: TypeError: Cannot read property 'style' of null
+12-04 19:44:41.295  6396  6508 D Capacitor: Handling local request: http://localhost/chunk-XTW5DMTN.js
+12-04 19:44:41.300  6396  6549 D Capacitor: Handling local request: http://localhost/chunk-NTWZI7UY.js
+12-04 19:44:41.309  6396  6500 D Capacitor: Handling local request: http://localhost/chunk-LT2OEVTQ.js
+12-04 19:44:41.310  6396  6520 D Capacitor: Handling local request: http://localhost/chunk-FDP57WXF.js
+12-04 19:44:41.311  6396  6500 D Capacitor: Handling local request: http://localhost/chunk-E4RVVKJ5.js
+12-04 19:44:41.311  6396  6520 D Capacitor: Handling local request: http://localhost/chunk-NQCL7WZ3.js
+12-04 19:44:41.311  6396  6509 D Capacitor: Handling local request: http://localhost/chunk-XTVSKRH4.js
+12-04 19:44:41.312  6396  6510 D Capacitor: Handling local request: http://localhost/main.js
+12-04 19:44:41.368  6396  6520 D Capacitor: Handling local request: http://localhost/chunk-ETZFPO3Y.js
+12-04 19:44:41.370  6396  6549 D Capacitor: Handling local request: http://localhost/chunk-LLS636HS.js
+12-04 19:44:41.371  6396  6520 D Capacitor: Handling local request: http://localhost/chunk-KQQH3YTO.js
+12-04 19:44:41.371  6396  6549 D Capacitor: Handling local request: http://localhost/chunk-DI3VEDFV.js
+12-04 19:44:41.372  6396  6520 D Capacitor: Handling local request: http://localhost/chunk-PAXKX5KU.js
+12-04 19:44:41.582  6396  6396 E Capacitor/Console: File: http://localhost/ - Line 825 - Msg: SyntaxError: Unexpected token '='
+12-04 19:44:41.585  6396  6396 E Capacitor: JavaScript Error: {"type":"js.error","error":{"message":"Uncaught SyntaxError: Unexpected token '='","url":"http://localhost/chunk-JMCUGNV3.js","line":703,"col":35,"errorObject":"{}"}}
+12-04 19:44:41.585  6396  6396 E Capacitor/Console: File: http://localhost/chunk-JMCUGNV3.js - Line 703 - Msg: Uncaught SyntaxError: Unexpected token '='
+12-04 19:44:41.592  6396  6509 D Capacitor: Handling local request: http://localhost/assets/icon/favicon.png
+12-04 19:44:46.229  6396  6560 D ProfileInstaller: Installing profile for cl.felipejimenez.tareas

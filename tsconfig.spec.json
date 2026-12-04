@@ -3,13 +3,16 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "./out-tsc/spec",
+    "module": "es2022",
+    "isolatedModules": true,
     "types": [
-      "vitest/globals"
+      "jest"
     ]
   },
   "include": [
     "src/**/*.spec.ts",
     "src/**/*.d.ts",
-    "src/test-setup.ts"
+    "setup-jest.ts",
+    "jest.config.ts"
   ]
 }
