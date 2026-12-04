@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { DESCRIPCION_MAX, EMAIL_MAX, NOMBRE_MAX, TITULO_MAX } from './validation.js';
+import { CLIENT_ID_MAX, DESCRIPCION_MAX, EMAIL_MAX, NOMBRE_MAX, ORIGENES, PRIORIDADES, TITULO_MAX } from './validation.js';
 
 const { Schema } = mongoose;
 
@@ -19,7 +19,20 @@ const taskSchema = new Schema({
     type: new Schema({ url: String, latitude: Number, longitude: Number, accuracy: Number }, { _id: false }),
     default: null,
   },
+  // Dónde se creó la tarea (GPS); independiente de la foto y no cambia al editar.
+  ubicacion: {
+    type: new Schema({ latitude: Number, longitude: Number, accuracy: Number }, { _id: false }),
+    default: null,
+  },
+  completada: { type: Boolean, default: false },
+  prioridad: { type: String, enum: PRIORIDADES, default: 'media' },
+  // UUID generado en la app para la sincronización sin conexión (idempotencia por usuario).
+  clientId: { type: String, maxlength: CLIENT_ID_MAX },
+  origen: { type: String, enum: ORIGENES, default: 'app' },
 }, { timestamps: true });
+
+// Único por usuario, pero solo cuando clientId existe (las tareas antiguas no lo tienen).
+taskSchema.index({ userId: 1, clientId: 1 }, { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } });
 
 export const User = mongoose.models.User ?? mongoose.model('User', userSchema);
 export const Task = mongoose.models.Task ?? mongoose.model('Task', taskSchema);
@@ -32,5 +45,14 @@ export const publicTask = (t) => ({
   id: t.id,
   title: t.title,
   description: t.description ?? '',
+  ubicacion: t.ubicacion?.latitude != null
+    ? { latitude: t.ubicacion.latitude, longitude: t.ubicacion.longitude, accuracy: t.ubicacion.accuracy }
+    : null,
+  completada: t.completada ?? false,
+  prioridad: t.prioridad ?? 'media',
+  clientId: t.clientId ?? null,
+  origen: t.origen ?? 'app',
+  createdAt: t.createdAt,
+  updatedAt: t.updatedAt,
   foto: t.foto?.url ? { url: t.foto.url, latitude: t.foto.latitude, longitude: t.foto.longitude, accuracy: t.foto.accuracy } : null,
 });

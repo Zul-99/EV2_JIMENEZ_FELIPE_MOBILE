@@ -18,6 +18,7 @@ const FOTO = 'data:image/png;base64,iVBORw0KGgo=';
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
+  await Task.init(); // construye los índices (el único parcial de clientId) antes de las pruebas
   api = request(createApp({ loginMaxIntentos: 1000, registroMaxIntentos: 1000 }));
 }, 120_000);
 
@@ -147,6 +148,124 @@ describe('tareas', () => {
 
   it('responde 404 ante un id mal formado', async () => {
     expect((await api.delete('/tasks/no-es-un-id').set(conToken(ana))).status).toBe(404);
+  });
+});
+
+describe('tareas: ubicación, prioridad y campos de sincronización', () => {
+  let ana;
+  let beto;
+  const UBI = { latitude: -33.4489, longitude: -70.6693, accuracy: 8 };
+  const UUID = '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b';
+  const crear = (token, body) => api.post('/tasks').set(conToken(token)).send(body);
+  beforeEach(async () => {
+    ana = (await registrar('ana@correo.cl')).body.token;
+    beto = (await registrar('beto@correo.cl', { nombre: 'Beto' })).body.token;
+  });
+
+  it('aplica valores por defecto a una tarea simple y expone las fechas', async () => {
+    const res = await crear(ana, { title: 'Simple' });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      ubicacion: null, completada: false, prioridad: 'media', clientId: null, origen: 'app' });
+    expect(new Date(res.body.createdAt).getTime()).not.toBeNaN();
+    expect(new Date(res.body.updatedAt).getTime()).not.toBeNaN();
+  });
+
+  it('acepta y devuelve ubicacion, prioridad, completada, clientId y origen', async () => {
+    const res = await crear(ana, {
+      title: 'Completa', ubicacion: UBI, prioridad: 'alta', completada: true, clientId: UUID, origen: 'jsonplaceholder' });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      ubicacion: UBI, prioridad: 'alta', completada: true, clientId: UUID, origen: 'jsonplaceholder', foto: null });
+    const lista = await api.get('/tasks').set(conToken(ana));
+    expect(lista.body[0].ubicacion).toEqual(UBI);
+  });
+
+  it('la ubicación de la tarea es independiente de la foto', async () => {
+    const foto = { url: FOTO, latitude: 1, longitude: 2, accuracy: 3 };
+    const res = await crear(ana, { title: 'Ambas', foto, ubicacion: UBI });
+    expect(res.body.foto).toEqual(foto);
+    expect(res.body.ubicacion).toEqual(UBI);
+  });
+
+  it('rechaza ubicaciones, prioridades, completada, clientId y origen inválidos', async () => {
+    const malos = [
+      { ubicacion: { ...UBI, latitude: 91 } },
+      { ubicacion: { ...UBI, latitude: -90.5 } },
+      { ubicacion: { ...UBI, longitude: 180.1 } },
+      { ubicacion: { ...UBI, longitude: -181 } },
+      { ubicacion: { ...UBI, accuracy: -1 } },
+      { ubicacion: { ...UBI, accuracy: 1e9 } },
+      { ubicacion: { latitude: '1', longitude: 2, accuracy: 3 } },
+      { ubicacion: { latitude: 1, longitude: 2 } },
+      { ubicacion: 'aquí' },
+      { prioridad: 'urgente' },
+      { completada: 'si' },
+      { clientId: 123 },
+      { clientId: 'corto' },
+      { clientId: 'x'.repeat(65) },
+      { clientId: 'con espacios y símbolos <>' },
+      { origen: 'otro' },
+    ];
+    for (const extra of malos) {
+      const res = await crear(ana, { title: 'Mala', ...extra });
+      expect([JSON.stringify(extra), res.status]).toEqual([JSON.stringify(extra), 400]);
+    }
+    expect((await api.get('/tasks').set(conToken(ana))).body).toHaveLength(0);
+  });
+
+  it('PUT edita prioridad y completada, pero no cambia ubicacion, clientId ni origen', async () => {
+    const { body } = await crear(ana, { title: 'Original', ubicacion: UBI, clientId: UUID, prioridad: 'baja' });
+    const res = await api.put(`/tasks/${body.id}`).set(conToken(ana)).send({
+      title: 'Editada', completada: true, prioridad: 'alta',
+      ubicacion: { latitude: 10, longitude: 10, accuracy: 1 }, clientId: 'otro-client-id-1', origen: 'jsonplaceholder' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      title: 'Editada', completada: true, prioridad: 'alta', ubicacion: UBI, clientId: UUID, origen: 'app' });
+  });
+
+  it('un PUT que no menciona prioridad ni completada no los reinicia', async () => {
+    const { body } = await crear(ana, { title: 'T', prioridad: 'alta', completada: true });
+    const res = await api.put(`/tasks/${body.id}`).set(conToken(ana)).send({ title: 'T2' });
+    expect(res.body).toMatchObject({ prioridad: 'alta', completada: true });
+  });
+
+  it('PUT rechaza prioridad o completada inválidas', async () => {
+    const { body } = await crear(ana, { title: 'T' });
+    const put = (extra) => api.put(`/tasks/${body.id}`).set(conToken(ana)).send({ title: 'T', ...extra });
+    expect((await put({ prioridad: 'nunca' })).status).toBe(400);
+    expect((await put({ completada: 1 })).status).toBe(400);
+  });
+
+  it('el cliente no puede fijar userId, createdAt ni updatedAt', async () => {
+    const otro = await User.findOne({ email: 'beto@correo.cl' });
+    const falso = '2001-01-01T00:00:00.000Z';
+    const antes = Date.now();
+    const res = await crear(ana, { title: 'Mía', userId: otro.id, createdAt: falso, updatedAt: falso });
+    expect(res.status).toBe(201);
+    expect(new Date(res.body.createdAt).getTime()).toBeGreaterThanOrEqual(antes - 1000);
+    expect(new Date(res.body.updatedAt).getTime()).toBeGreaterThanOrEqual(antes - 1000);
+    expect((await api.get('/tasks').set(conToken(beto))).body).toHaveLength(0);
+
+    const editada = await api.put(`/tasks/${res.body.id}`).set(conToken(ana))
+      .send({ title: 'Otra', userId: otro.id, createdAt: falso, updatedAt: falso });
+    expect(editada.body.createdAt).toBe(res.body.createdAt);
+    expect(editada.body.updatedAt).not.toBe(falso);
+    expect((await api.get('/tasks').set(conToken(beto))).body).toHaveLength(0);
+  });
+
+  it('clientId duplicado del mismo usuario responde 409 y no crea otra tarea', async () => {
+    expect((await crear(ana, { title: 'Una', clientId: UUID })).status).toBe(201);
+    const dup = await crear(ana, { title: 'Repetida', clientId: UUID });
+    expect(dup.status).toBe(409);
+    expect((await api.get('/tasks').set(conToken(ana))).body).toHaveLength(1);
+  });
+
+  it('el mismo clientId en otro usuario es válido, y varias tareas sin clientId conviven', async () => {
+    expect((await crear(ana, { title: 'Una', clientId: UUID })).status).toBe(201);
+    expect((await crear(beto, { title: 'De Beto', clientId: UUID })).status).toBe(201);
+    expect((await crear(ana, { title: 'Sin id 1' })).status).toBe(201);
+    expect((await crear(ana, { title: 'Sin id 2' })).status).toBe(201);
   });
 });
 

@@ -1,16 +1,16 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { addIcons} from 'ionicons';
 import { trash, createOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline } from 'ionicons/icons';
-import { FotoTarea, Task } from '../models/task';
+import { FotoTarea, PRIORIDADES, Prioridad, Task, UbicacionTarea } from '../models/task';
 import { Camera, CameraDirection, CameraResultType, CameraSource } from '@capacitor/camera';
 import { AuthService } from '../auth/auth.service';
-import { TaskService } from '../services/task.service';
+import { TaskService, nuevoClientId } from '../services/task.service';
 import { LocationService, Ubicacion } from '../services/location.service';
 import { IonHeader, IonToolbar, IonTitle, IonContent, IonList, 
-IonItem, IonLabel, IonButton, IonButtons, IonInput, IonIcon, IonNote, AlertController
+IonItem, IonLabel, IonButton, IonButtons, IonInput, IonIcon, IonNote, IonSelect, IonSelectOption, IonToggle, AlertController
  } from '@ionic/angular';
 
 /** Sobre este error (en metros) la ubicación se marca como "aproximada" en el pie de foto. */
@@ -29,6 +29,10 @@ export function formatearPrecision(metros: number): string {
 
 export const TITULO_MAX = 60;
 export const DESCRIPCION_MAX = 200;
+/** Espera máxima (ms) a la ubicación de la tarea al pulsar "Agregar", si el GPS aún no responde. */
+export const ESPERA_UBICACION_TAREA = 8000;
+/** Una lectura de GPS más vieja que esto (ms) se descarta y se busca de nuevo antes de usarla. */
+export const UBICACION_TAREA_MAX_EDAD = 120000;
 
 @Component({
   selector: 'app-home',
@@ -36,9 +40,9 @@ export const DESCRIPCION_MAX = 200;
   styleUrls: ['home.page.scss'],
   imports: [IonHeader, IonToolbar, IonTitle, 
     IonContent, IonList, IonItem, IonLabel, 
-    IonButton, IonButtons, IonInput, IonIcon, IonNote, FormsModule, RouterLink, DecimalPipe],
+    IonButton, IonButtons, IonInput, IonIcon, IonNote, IonSelect, IonSelectOption, IonToggle, FormsModule, RouterLink, DecimalPipe],
 })
-export class HomePage implements OnInit {
+export class HomePage implements OnInit, OnDestroy {
   readonly tituloMax = TITULO_MAX;
   readonly descripcionMax = DESCRIPCION_MAX;
 
@@ -51,6 +55,14 @@ export class HomePage implements OnInit {
   title = '';
   description = '';
   editingTaskId: string | null = null;
+  prioridad: Prioridad = 'media';
+  readonly prioridades = PRIORIDADES;
+
+  /** Aviso no bloqueante cuando la tarea se guardó (o se guardará) sin ubicación. */
+  readonly avisoUbicacionTarea = signal('');
+  /** true mientras el GPS de la tarea sigue calentando. */
+  readonly buscandoGpsTarea = signal(false);
+  private gpsTarea: { promesa: Promise<UbicacionTarea | null>; desde: number; cancelar: AbortController } | null = null;
 
   /** true mientras se espera la respuesta de la API al guardar. */
   readonly guardando = signal(false);
@@ -64,6 +76,62 @@ export class HomePage implements OnInit {
   ngOnInit(): void {
     // Si al abrir la app no se pudo cargar el perfil (sin red), se reintenta al entrar a las tareas.
     if (this.auth.perfilPendiente()) void this.auth.cargarPerfil();
+    void this.calentarGps();
+  }
+
+  /** Al volver a esta pantalla (Ionic reutiliza la página) se vuelve a calentar el GPS si hace falta. */
+  ionViewWillEnter(): void {
+    void this.calentarGps();
+  }
+
+  ngOnDestroy(): void {
+    this.gpsTarea?.cancelar.abort();
+  }
+
+  /**
+   * Empieza a buscar la ubicación de la tarea nueva (reutiliza LocationService). Si ya hay una búsqueda
+   * en curso o una lectura reciente no hace nada; `forzar` descarta lo anterior y empieza de nuevo.
+   * Nunca rechaza: devuelve null (y deja un aviso) si no hay permiso o lectura.
+   */
+  calentarGps(forzar = false): Promise<UbicacionTarea | null> {
+    const actual = this.gpsTarea;
+    if (actual && !forzar && Date.now() - actual.desde < UBICACION_TAREA_MAX_EDAD) return actual.promesa;
+    actual?.cancelar.abort();
+
+    const cancelar = new AbortController();
+    const promesa = (async (): Promise<UbicacionTarea | null> => {
+      this.buscandoGpsTarea.set(true);
+      try {
+        const u = await this.locationService.obtenerMejorUbicacion(undefined, undefined, cancelar.signal);
+        if (this.gpsTarea?.cancelar === cancelar) this.avisoUbicacionTarea.set('');
+        return { latitude: u.latitude, longitude: u.longitude, accuracy: u.accuracy };
+      } catch {
+        if (!cancelar.signal.aborted && this.gpsTarea?.cancelar === cancelar) {
+          this.avisoUbicacionTarea.set(
+            'No se pudo obtener la ubicación: la tarea se guardará sin ella. Revisa los permisos y el GPS.');
+        }
+        return null;
+      } finally {
+        if (this.gpsTarea?.cancelar === cancelar) this.buscandoGpsTarea.set(false);
+      }
+    })();
+    this.gpsTarea = { promesa, desde: Date.now(), cancelar };
+    return promesa;
+  }
+
+  /** Mejor lectura disponible para la tarea nueva: espera la búsqueda en curso, como máximo unos segundos. */
+  private async ubicacionParaTarea(): Promise<UbicacionTarea | null> {
+    let temporizador: ReturnType<typeof setTimeout> | undefined;
+    const limite = new Promise<null>(resolve => (temporizador = setTimeout(() => resolve(null), ESPERA_UBICACION_TAREA)));
+    try {
+      const u = await Promise.race([this.calentarGps(), limite]);
+      if (!u && !this.avisoUbicacionTarea()) {
+        this.avisoUbicacionTarea.set('La ubicación tardó demasiado: la tarea se guardó sin ella.');
+      }
+      return u;
+    } finally {
+      clearTimeout(temporizador);
+    }
   }
 
   /** Último error de la API al guardar o cargar tareas. */
@@ -76,12 +144,25 @@ export class HomePage implements OnInit {
     await this.router.navigateByUrl('/login');
   }
 
-  tieneUbicacion(foto: FotoTarea | null | undefined): boolean {
-    return typeof foto?.latitude === 'number' && typeof foto?.longitude === 'number';
+  tieneUbicacion(lugar: { latitude?: number; longitude?: number } | null | undefined): boolean {
+    return typeof lugar?.latitude === 'number' && typeof lugar?.longitude === 'number';
   }
 
-  linkMapaDe(foto: FotoTarea): string {
-    return `https://www.google.com/maps/search/?api=1&query=${foto.latitude},${foto.longitude}`;
+  linkMapaDe(lugar: { latitude?: number; longitude?: number }): string {
+    return `https://www.google.com/maps/search/?api=1&query=${lugar.latitude},${lugar.longitude}`;
+  }
+
+  /** "± 8 m" para la ubicación de una tarea ('' si no hay precisión). */
+  precisionDe(lugar: { accuracy?: number } | null | undefined): string {
+    return typeof lugar?.accuracy === 'number' ? formatearPrecision(lugar.accuracy) : '';
+  }
+
+  esAproximadaDe(lugar: { accuracy?: number } | null | undefined): boolean {
+    return (lugar?.accuracy ?? 0) > UMBRAL_APROXIMADA;
+  }
+
+  async alternarCompletada(task: Task): Promise<void> {
+    await this.taskService.update({ ...task, completada: !task.completada });
   }
 
   get tasks() {
@@ -117,31 +198,39 @@ export class HomePage implements OnInit {
     const nueva = this.fotoParaGuardar();
 
     this.guardando.set(true);
+    const creando = this.editingTaskId === null;
     try {
-      if (this.editingTaskId === null) {
-        await this.taskService.add(title, description, nueva);
+      if (creando) {
+        const ubicacion = await this.ubicacionParaTarea();
+        await this.taskService.add(title, description, nueva, {
+          ubicacion, prioridad: this.prioridad, clientId: nuevoClientId() });
       } else {
-        // Sin foto nueva, la tarea conserva la que ya tenía.
+        // Sin foto nueva, la tarea conserva la que ya tenía. La ubicación original no se toca.
         const actual = this.tasks.find(t => t.id === this.editingTaskId);
-        await this.taskService.update({ id: this.editingTaskId, title, description, foto: nueva ?? actual?.foto ?? null });
+        await this.taskService.update({
+          ...actual, id: this.editingTaskId!, title, description, foto: nueva ?? actual?.foto ?? null,
+          prioridad: this.prioridad });
       }
     } finally {
       this.guardando.set(false);
     }
     if (this.taskService.error()) return; // se conserva el formulario para reintentar
     this.cancelEdit(); // también descarta la foto y la ubicación ya guardadas
+    if (creando) void this.calentarGps(true); // la siguiente tarea es en otro momento (y quizá otro lugar)
   }
 
   editTask(task: Task): void {
     this.editingTaskId = task.id;
     this.title = task.title;
     this.description = task.description;
+    this.prioridad = task.prioridad ?? 'media';
   }
 
   cancelEdit(): void {
     this.editingTaskId = null;
     this.title = '';
     this.description = '';
+    this.prioridad = 'media';
     this.quitarFoto();
   }
 

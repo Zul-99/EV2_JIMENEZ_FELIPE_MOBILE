@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { environment } from '../../environments/environment';
 import { AuthService } from '../auth/auth.service';
 import { Task } from '../models/task';
-import { TaskService } from './task.service';
+import { TaskService, nuevoClientId } from './task.service';
 
 const URL = `${environment.apiUrl}/tasks`;
 const tarea = (id: string, title = 'Tarea'): Task => ({ id, title, description: 'Desc', foto: null });
@@ -90,5 +90,28 @@ describe('TaskService', () => {
     await pendiente;
     expect(service.getAll()).toEqual([]);
     expect(service.error()).toBe('El título es obligatorio.');
+  });
+
+  it('sends location, priority and clientId when creating, and never the location when editing', async () => {
+    const ubicacion = { latitude: -33.4, longitude: -70.6, accuracy: 9 };
+    const alta = service.add('Con lugar', 'Desc', null, { ubicacion, prioridad: 'alta', clientId: 'uuid-1234-5678' });
+    const post = http.expectOne(URL);
+    expect(post.request.body).toEqual({
+      title: 'Con lugar', description: 'Desc', foto: null, ubicacion, prioridad: 'alta', clientId: 'uuid-1234-5678' });
+    post.flush({ id: 'a1', title: 'Con lugar', description: 'Desc', ubicacion, prioridad: 'alta', completada: false });
+    await alta;
+
+    const edicion = service.update({ ...service.getAll()[0], completada: true });
+    const put = http.expectOne(`${URL}/a1`);
+    expect(put.request.body.ubicacion).toBeUndefined();
+    expect(put.request.body).toMatchObject({ completada: true, prioridad: 'alta' });
+    put.flush({ ...service.getAll()[0], completada: true });
+    await edicion;
+    expect(service.getAll()[0].completada).toBe(true);
+  });
+
+  it('generates a UUID clientId', () => {
+    expect(nuevoClientId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(nuevoClientId()).not.toBe(nuevoClientId());
   });
 });

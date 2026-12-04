@@ -84,10 +84,17 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
   });
 
   app.post('/tasks', auth, async (req, res) => {
-    const { error, value } = validarTarea(req.body);
+    const { error, value } = validarTarea(req.body, { creacion: true });
     if (error) return res.status(400).json({ error });
-    // userId sale del token, nunca del cuerpo de la petición.
-    const task = await Task.create({ ...value, userId: req.user.sub });
+    // userId sale del token, nunca del cuerpo de la petición (ni createdAt/updatedAt: validarTarea no los copia).
+    let task;
+    try {
+      task = await Task.create({ ...value, userId: req.user.sub });
+    } catch (err) {
+      // Mismo clientId del mismo usuario (reintento de sincronización): lo bloquea el índice único parcial.
+      if (err?.code === 11000) return res.status(409).json({ error: 'Esa tarea ya fue registrada (clientId duplicado).' });
+      throw err;
+    }
     res.status(201).json(publicTask(task));
   });
 

@@ -6,7 +6,7 @@ import { Camera } from '@capacitor/camera';
 import { HomePage, formatearPrecision } from './home.page';
 import { AuthService } from '../auth/auth.service';
 import { FotoTarea, Task } from '../models/task';
-import { TaskService } from '../services/task.service';
+import { NuevaTareaExtra, TaskService } from '../services/task.service';
 import { LocationService, Ubicacion } from '../services/location.service';
 
 // El plugin real es un proxy de Capacitor (no se puede espiar): se reemplaza solo `getPhoto`.
@@ -21,8 +21,8 @@ class TaskServiceFalso {
   readonly error = signal('');
   private siguiente = 1;
   getAll() { return this.lista(); }
-  async add(title: string, description: string, foto: FotoTarea | null = null) {
-    this.lista.update(l => [...l, { id: String(this.siguiente++), title, description, foto }]);
+  async add(title: string, description: string, foto: FotoTarea | null = null, extra: NuevaTareaExtra = {}) {
+    this.lista.update(l => [...l, { id: String(this.siguiente++), title, description, foto, ...extra }]);
   }
   async update(task: Task) { this.lista.update(l => l.map(t => (t.id === task.id ? { ...task } : t))); }
   async remove(id: string) { this.lista.update(l => l.filter(t => t.id !== id)); }
@@ -37,6 +37,8 @@ describe('HomePage', () => {
   let ubicacionFalsa: (cancelacion?: AbortSignal) => Promise<Ubicacion>;
 
   beforeEach(async () => {
+    // Por defecto el GPS responde enseguida (cada prueba puede cambiarlo).
+    ubicacionFalsa = async () => ({ latitude: -33.4, longitude: -70.6, accuracy: 10 });
     await TestBed.configureTestingModule({
       imports: [HomePage],
       providers: [provideRouter([]), { provide: TaskService, useClass: TaskServiceFalso }, {
@@ -69,7 +71,7 @@ describe('HomePage', () => {
     component.title = 'Editada';
     component.description = 'Nueva descripción';
     await component.addTask();
-    expect(service.getAll()).toEqual([{ id, title: 'Editada', description: 'Nueva descripción', foto: null }]);
+    expect(service.getAll()).toEqual([{ id, title: 'Editada', description: 'Nueva descripción', foto: null, prioridad: 'media' }]);
     expect(component.editingTaskId).toBeNull();
   });
 
@@ -312,6 +314,126 @@ describe('HomePage', () => {
       expect(senal?.aborted).toBe(true);
       expect(component.mensajeDispositivo()).toContain('Error al tomar foto');
       expect(component.buscandoUbicacion()).toBe(false);
+    });
+  });
+
+  describe('ubicación de la tarea (GPS)', () => {
+    const UBI = { latitude: -33.4489, longitude: -70.6693, accuracy: 8 };
+
+    it('starts warming the GPS when the page opens and saves that location on create', async () => {
+      const llamadas = jest.fn(async () => UBI);
+      ubicacionFalsa = llamadas;
+      const f2 = TestBed.createComponent(HomePage);
+      f2.detectChanges();
+      expect(llamadas).toHaveBeenCalledTimes(1);
+      f2.componentInstance.title = 'Con ubicación';
+      await f2.componentInstance.addTask();
+      const creada = service.getAll()[0];
+      expect(creada.ubicacion).toEqual(UBI);
+      expect(creada.prioridad).toBe('media');
+      expect(creada.clientId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(f2.componentInstance.avisoUbicacionTarea()).toBe('');
+    });
+
+    it('keeps the task location separate from the photo location', async () => {
+      ubicacionFalsa = async () => UBI;
+      await component.calentarGps(true);
+      component.foto.set('data:image/jpeg;base64,AAA=');
+      component.ubicacion.set({ latitude: 1, longitude: 2, accuracy: 3 });
+      component.title = 'Ambas';
+      await component.addTask();
+      const creada = service.getAll()[0];
+      expect(creada.ubicacion).toEqual(UBI);
+      expect(creada.foto).toMatchObject({ latitude: 1, longitude: 2 });
+    });
+
+    it('waits for the search in progress when "Agregar" is pressed', async () => {
+      let resolver!: (u: Ubicacion) => void;
+      ubicacionFalsa = () => new Promise(resolve => (resolver = resolve));
+      void component.calentarGps(true);
+      component.title = 'Espera';
+      const guardado = component.addTask();
+      await Promise.resolve();
+      expect(service.getAll()).toHaveLength(0);
+      resolver(UBI);
+      await guardado;
+      expect(service.getAll()[0].ubicacion).toEqual(UBI);
+    });
+
+    it('saves without location and warns (without blocking) when permission is denied', async () => {
+      ubicacionFalsa = async () => { throw { code: 1, message: 'User denied Geolocation' }; };
+      await component.calentarGps(true);
+      component.title = 'Sin permiso';
+      await component.addTask();
+      expect(service.getAll()).toHaveLength(1);
+      expect(service.getAll()[0].ubicacion).toBeNull();
+      expect(component.avisoUbicacionTarea()).toContain('sin ella');
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent).toContain('sin ella');
+    });
+
+    it('saves without location when the GPS takes too long', async () => {
+      jest.useFakeTimers();
+      try {
+        ubicacionFalsa = () => new Promise(() => undefined);
+        void component.calentarGps(true);
+        component.title = 'Lento';
+        const guardado = component.addTask();
+        await jest.advanceTimersByTimeAsync(9000);
+        await guardado;
+        expect(service.getAll()[0].ubicacion).toBeNull();
+        expect(component.avisoUbicacionTarea()).toContain('tardó demasiado');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('does not change the original location when editing', async () => {
+      await service.add('Original', 'Desc', null, { ubicacion: UBI, prioridad: 'baja', clientId: 'abc-12345' });
+      const llamadas = jest.fn(async () => ({ latitude: 50, longitude: 50, accuracy: 1 }));
+      ubicacionFalsa = llamadas;
+      component.editTask(service.getAll()[0]);
+      expect(component.prioridad).toBe('baja');
+      component.title = 'Editada';
+      component.prioridad = 'alta';
+      await component.addTask();
+      expect(service.getAll()[0]).toMatchObject({ title: 'Editada', prioridad: 'alta', ubicacion: UBI, clientId: 'abc-12345' });
+    });
+
+    it('toggles completed on a task and keeps the rest of its data', async () => {
+      await service.add('Tarea', 'Desc', null, { ubicacion: UBI });
+      await component.alternarCompletada(service.getAll()[0]);
+      expect(service.getAll()[0]).toMatchObject({ completada: true, ubicacion: UBI });
+      await component.alternarCompletada(service.getAll()[0]);
+      expect(service.getAll()[0].completada).toBe(false);
+    });
+
+    it('sends the selected priority when creating', async () => {
+      component.prioridad = 'alta';
+      component.title = 'Urgente';
+      await component.addTask();
+      expect(service.getAll()[0].prioridad).toBe('alta');
+      expect(component.prioridad).toBe('media'); // el formulario vuelve a su valor inicial
+    });
+
+    it('shows location (link and accuracy) and priority on each task', async () => {
+      await service.add('Con lugar', 'Desc', null, { ubicacion: UBI, prioridad: 'alta' });
+      await fixture.whenStable();
+      const item: HTMLElement = fixture.nativeElement.querySelector('.task-item');
+      const link = item.querySelector('.task-ubicacion a') as HTMLAnchorElement;
+      expect(link.href).toBe('https://www.google.com/maps/search/?api=1&query=-33.4489,-70.6693');
+      expect(item.textContent).toContain('± 8 m');
+      expect(item.textContent).toContain('Prioridad alta');
+      expect(item.querySelector('.task-completada')).not.toBeNull();
+    });
+
+    it('re-warms the GPS after creating a task so the next one gets a fresh reading', async () => {
+      const llamadas = jest.fn(async () => UBI);
+      ubicacionFalsa = llamadas;
+      await component.calentarGps(true);
+      component.title = 'Primera';
+      await component.addTask();
+      expect(llamadas).toHaveBeenCalledTimes(2);
     });
   });
 });
