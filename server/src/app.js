@@ -9,36 +9,57 @@ import { errorRegistro, normalizarEmail, validarTarea } from './validation.js';
 
 const idValido = (id) => mongoose.isValidObjectId(id);
 
-export function createApp({ corsOrigins = [], loginMaxIntentos = 10 } = {}) {
+/** TRUST_PROXY: vacío/false → desactivado; true → confiar; número → saltos; otro texto → se pasa tal cual a Express. */
+export function parseTrustProxy(valor) {
+  const v = String(valor ?? '').trim().toLowerCase();
+  if (v === '' || v === 'false') return false;
+  if (v === 'true') return true;
+  if (/^\d+$/.test(v)) return Number(v);
+  return valor.trim();
+}
+
+export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMaxIntentos = 10, trustProxy = false } = {}) {
   const app = express();
+  app.set('trust proxy', typeof trustProxy === 'string' ? parseTrustProxy(trustProxy) : trustProxy);
   app.disable('x-powered-by');
   app.use(cors({ origin: corsOrigins }));
   app.use(express.json({ limit: '3mb' })); // las tareas pueden llevar una foto (data URL)
 
-  // Límite de intentos para frenar fuerza bruta en login y registro.
-  const limitarAcceso = rateLimit({
+  // Límites de intentos para frenar fuerza bruta. Separados: registrarse no gasta el cupo de login.
+  const limitador = (limit, extra = {}) => rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: loginMaxIntentos,
+    limit,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Demasiados intentos. Prueba de nuevo en unos minutos.' },
+    ...extra,
   });
+  // En login solo cuentan los intentos fallidos: entrar bien repetidamente no consume cupo.
+  const limitarLogin = limitador(loginMaxIntentos, { skipSuccessfulRequests: true });
+  const limitarRegistro = limitador(registroMaxIntentos);
 
   app.get('/health', (_req, res) => res.json({ ok: true }));
 
   // ---------- Autenticación ----------
-  app.post('/auth/register', limitarAcceso, async (req, res) => {
+  app.post('/auth/register', limitarRegistro, async (req, res) => {
     const problema = errorRegistro(req.body ?? {});
     if (problema) return res.status(400).json({ error: problema });
     const email = normalizarEmail(req.body.email);
     if (await User.exists({ email })) return res.status(409).json({ error: 'Correo ya registrado' });
     const passwordHash = await bcrypt.hash(req.body.password, 12);
     // El rol nunca viene del cliente: todo registro público es "user".
-    const user = await User.create({ nombre: req.body.nombre.trim(), email, passwordHash, rol: 'user' });
+    let user;
+    try {
+      user = await User.create({ nombre: req.body.nombre.trim(), email, passwordHash, rol: 'user' });
+    } catch (err) {
+      // Dos registros simultáneos con el mismo correo: gana uno y el otro choca con el índice único.
+      if (err?.code === 11000) return res.status(409).json({ error: 'Correo ya registrado' });
+      throw err;
+    }
     res.status(201).json({ token: firmarToken(user), user: publicUser(user) });
   });
 
-  app.post('/auth/login', limitarAcceso, async (req, res) => {
+  app.post('/auth/login', limitarLogin, async (req, res) => {
     const email = normalizarEmail(req.body?.email);
     const password = req.body?.password;
     const user = email && typeof password === 'string'

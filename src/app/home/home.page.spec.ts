@@ -2,11 +2,18 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { AlertController } from '@ionic/angular';
+import { Camera } from '@capacitor/camera';
 import { HomePage, formatearPrecision } from './home.page';
 import { AuthService } from '../auth/auth.service';
 import { FotoTarea, Task } from '../models/task';
 import { TaskService } from '../services/task.service';
 import { LocationService, Ubicacion } from '../services/location.service';
+
+// El plugin real es un proxy de Capacitor (no se puede espiar): se reemplaza solo `getPhoto`.
+vi.mock('@capacitor/camera', async importOriginal => ({
+  ...(await importOriginal<typeof import('@capacitor/camera')>()),
+  Camera: { getPhoto: vi.fn() },
+}));
 
 /** TaskService en memoria: aquí se prueba la página, no la API (eso está en task.service.spec.ts). */
 class TaskServiceFalso {
@@ -27,7 +34,7 @@ describe('HomePage', () => {
   let service: TaskServiceFalso;
   let auth: AuthService;
   let confirmDelete: () => Promise<void>;
-  let ubicacionFalsa: () => Promise<Ubicacion>;
+  let ubicacionFalsa: (cancelacion?: AbortSignal) => Promise<Ubicacion>;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -35,7 +42,7 @@ describe('HomePage', () => {
       providers: [provideRouter([]), { provide: TaskService, useClass: TaskServiceFalso }, {
         provide: LocationService,
         useValue: {
-          obtenerMejorUbicacion: () => ubicacionFalsa(),
+          obtenerMejorUbicacion: (_p?: number, _t?: number, cancelacion?: AbortSignal) => ubicacionFalsa(cancelacion),
           soloUbicacionAproximada: async () => false,
         },
       }, {
@@ -236,5 +243,75 @@ describe('HomePage', () => {
     await component.adjuntarUbicacion();
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('.photo-caption').textContent).not.toContain('(aproximada)');
+  });
+
+  describe('foto y ubicación pendientes', () => {
+    const foto = { dataUrl: 'data:image/jpeg;base64,AAA=' };
+
+    it('cancelEdit discards the pending photo and location, and ignores a late location', async () => {
+      let resolver!: (u: Ubicacion) => void;
+      ubicacionFalsa = () => new Promise(resolve => (resolver = resolve));
+      component.foto.set('blob:foto');
+      const pendiente = component.adjuntarUbicacion();
+      component.cancelEdit();
+      expect(component.foto()).toBeUndefined();
+      expect(component.buscandoUbicacion()).toBe(false);
+
+      resolver({ latitude: 1, longitude: 1, accuracy: 5 });
+      await pendiente;
+      expect(component.ubicacion()).toBeNull();
+    });
+
+    it('quitarFoto removes the photo before saving and the task is created without it', async () => {
+      ubicacionFalsa = async () => ({ latitude: 1, longitude: 2, accuracy: 5 });
+      component.foto.set('blob:foto');
+      await component.adjuntarUbicacion();
+      await fixture.whenStable();
+      (fixture.nativeElement.querySelector('.remove-photo') as HTMLElement).click();
+      expect(component.foto()).toBeUndefined();
+      expect(component.ubicacion()).toBeNull();
+      component.title = 'Sin foto';
+      await component.addTask();
+      expect(service.getAll()[0].foto).toBeNull();
+    });
+
+    it('starts the location search while the camera is still open', async () => {
+      let busquedaIniciada = false;
+      ubicacionFalsa = async () => { busquedaIniciada = true; return { latitude: 1, longitude: 2, accuracy: 5 }; };
+      let busquedaAlAbrirCamara = false;
+      vi.mocked(Camera.getPhoto).mockImplementation(async () => {
+        busquedaAlAbrirCamara = busquedaIniciada;
+        return foto as never;
+      });
+      await component.tomarFoto();
+      expect(busquedaAlAbrirCamara).toBe(true);
+      expect(component.foto()).toBe(foto.dataUrl);
+      expect(component.ubicacion()).toEqual({ latitude: 1, longitude: 2, accuracy: 5 });
+    });
+
+    it('a cancelled camera shows no error, aborts the search and discards its result', async () => {
+      let senal: AbortSignal | undefined;
+      let resolver!: (u: Ubicacion) => void;
+      ubicacionFalsa = (cancelacion) => { senal = cancelacion; return new Promise(resolve => (resolver = resolve)); };
+      vi.mocked(Camera.getPhoto).mockRejectedValue(new Error('User cancelled photos app'));
+      await component.tomarFoto();
+      expect(senal?.aborted).toBe(true);
+      resolver({ latitude: 1, longitude: 1, accuracy: 5 });
+      await Promise.resolve();
+      expect(component.mensajeDispositivo()).toBe('');
+      expect(component.foto()).toBeUndefined();
+      expect(component.ubicacion()).toBeNull();
+      expect(component.buscandoUbicacion()).toBe(false);
+    });
+
+    it('a camera failure shows the error message and discards the search', async () => {
+      let senal: AbortSignal | undefined;
+      ubicacionFalsa = (cancelacion) => { senal = cancelacion; return new Promise(() => undefined); };
+      vi.mocked(Camera.getPhoto).mockRejectedValue(new Error('Camera not available'));
+      await component.tomarFoto();
+      expect(senal?.aborted).toBe(true);
+      expect(component.mensajeDispositivo()).toContain('Error al tomar foto');
+      expect(component.buscandoUbicacion()).toBe(false);
+    });
   });
 });

@@ -89,6 +89,10 @@
     @if (foto(); as fotoUrl) {
       <figure class="photo-figure">
         <img class="device-photo" [src]="fotoUrl" alt="Foto capturada" />
+        <ion-button class="remove-photo" size="small" fill="clear" color="danger" (click)="quitarFoto()">
+          <ion-icon slot="start" name="close-circle-outline"></ion-icon>
+          Quitar foto
+        </ion-button>
         <figcaption class="photo-caption">
           <ion-icon name="location-outline" aria-hidden="true"></ion-icon>
           @if (buscandoUbicacion()) {

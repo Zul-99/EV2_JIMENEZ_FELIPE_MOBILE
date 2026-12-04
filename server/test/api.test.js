@@ -1,10 +1,12 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app.js';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp, parseTrustProxy } from '../src/app.js';
+import { firmarToken } from '../src/auth.js';
 import { Task, User } from '../src/models.js';
 import { seedAdmin } from '../src/seed.js';
+import { validarTarea } from '../src/validation.js';
 
 process.env.JWT_SECRET = 'secreto-de-pruebas-bastante-largo';
 process.env.ADMIN_DEMO_PASSWORD = 'Admin123!';
@@ -16,7 +18,7 @@ const FOTO = 'data:image/png;base64,iVBORw0KGgo=';
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
-  api = request(createApp({ loginMaxIntentos: 1000 }));
+  api = request(createApp({ loginMaxIntentos: 1000, registroMaxIntentos: 1000 }));
 }, 120_000);
 
 afterAll(async () => {
@@ -179,11 +181,140 @@ describe('usuarios (solo admin)', () => {
   });
 });
 
+describe('autorización contra la BD', () => {
+  it('un token de un usuario borrado deja de funcionar (401)', async () => {
+    const { body } = await registrar();
+    expect((await api.get('/tasks').set(conToken(body.token))).status).toBe(200);
+    await User.deleteOne({ _id: body.user.id });
+    expect((await api.get('/tasks').set(conToken(body.token))).status).toBe(401);
+    expect((await api.post('/tasks').set(conToken(body.token)).send({ title: 'x' })).status).toBe(401);
+  });
+
+  it('un admin degradado a usuario pierde el acceso a rutas admin aunque su token diga admin', async () => {
+    const adminRes = await login('admin@demo.cl', 'Admin123!');
+    const admin = adminRes.body.token;
+    expect((await api.get('/users').set(conToken(admin))).status).toBe(200);
+    await User.updateOne({ _id: adminRes.body.user.id }, { rol: 'user' });
+    expect((await api.get('/users').set(conToken(admin))).status).toBe(403);
+  });
+
+  it('un usuario ascendido a admin gana acceso sin volver a iniciar sesión', async () => {
+    const { body } = await registrar();
+    expect((await api.get('/users').set(conToken(body.token))).status).toBe(403);
+    await User.updateOne({ _id: body.user.id }, { rol: 'admin' });
+    expect((await api.get('/users').set(conToken(body.token))).status).toBe(200);
+  });
+
+  it('un admin borrado recibe 401 en rutas admin', async () => {
+    const adminRes = await login('admin@demo.cl', 'Admin123!');
+    await User.deleteOne({ _id: adminRes.body.user.id });
+    expect((await api.get('/users').set(conToken(adminRes.body.token))).status).toBe(401);
+  });
+});
+
+describe('secretos de ejemplo y seed', () => {
+  const guardado = { ...process.env };
+  afterEach(() => { process.env = { ...guardado }; });
+
+  it('rechaza JWT_SECRET vacío o con el valor de ejemplo', async () => {
+    for (const valor of ['', 'CAMBIAR_ESTO']) {
+      process.env.JWT_SECRET = valor;
+      expect(() => firmarToken({ id: 'x', rol: 'user' })).toThrow(/JWT_SECRET/);
+    }
+  });
+
+  it('seedAdmin rechaza ADMIN_DEMO_PASSWORD vacía o de ejemplo', async () => {
+    await User.deleteMany({});
+    for (const valor of ['', 'CAMBIAR_ESTO']) {
+      process.env.ADMIN_DEMO_PASSWORD = valor;
+      await expect(seedAdmin()).rejects.toThrow(/CAMBIAR_ESTO/);
+    }
+  });
+
+  it('seedAdmin no crea el admin con NODE_ENV=production', async () => {
+    await User.deleteMany({});
+    process.env.NODE_ENV = 'production';
+    expect(await seedAdmin()).toBe(false);
+    expect(await User.countDocuments()).toBe(0);
+  });
+});
+
+describe('validación de ubicación', () => {
+  const con = (foto) => validarTarea({ title: 't', foto: { url: FOTO, ...foto } });
+  it('acepta valores dentro de rango y rechaza los imposibles', () => {
+    expect(con({ latitude: -33.4, longitude: -70.6, accuracy: 12 }).error).toBeUndefined();
+    expect(con({ latitude: 90, longitude: 180, accuracy: 0 }).error).toBeUndefined();
+    expect(con({}).error).toBeUndefined();
+    expect(con({ latitude: 91 }).error).toBeTruthy();
+    expect(con({ latitude: -90.1 }).error).toBeTruthy();
+    expect(con({ longitude: 181 }).error).toBeTruthy();
+    expect(con({ longitude: -180.5 }).error).toBeTruthy();
+    expect(con({ accuracy: -1 }).error).toBeTruthy();
+    expect(con({ accuracy: 1e9 }).error).toBeTruthy();
+    expect(con({ latitude: '10' }).error).toBeTruthy();
+  });
+});
+
+describe('trust proxy', () => {
+  it('parseTrustProxy: desactivado por defecto, acepta número y booleanos', () => {
+    expect(parseTrustProxy(undefined)).toBe(false);
+    expect(parseTrustProxy('')).toBe(false);
+    expect(parseTrustProxy('false')).toBe(false);
+    expect(parseTrustProxy('true')).toBe(true);
+    expect(parseTrustProxy('1')).toBe(1);
+  });
+
+  it('createApp aplica la opción', () => {
+    expect(createApp().get('trust proxy')).toBe(false);
+    expect(createApp({ trustProxy: '2' }).get('trust proxy')).toBe(2);
+    expect(createApp({ trustProxy: 'true' }).get('trust proxy')).toBe(true);
+  });
+});
+
+describe('registro concurrente', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('un error E11000 al guardar (carrera por correo duplicado) devuelve 409', async () => {
+    vi.spyOn(User, 'create').mockRejectedValueOnce(Object.assign(new Error('E11000 duplicate key'), { code: 11000 }));
+    const res = await registrar('carrera@correo.cl');
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('Correo ya registrado');
+  });
+
+  it('otros errores al guardar siguen siendo 500', async () => {
+    vi.spyOn(User, 'create').mockRejectedValueOnce(new Error('boom'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await registrar('otro@correo.cl')).status).toBe(500);
+  });
+});
+
 describe('abuso', () => {
   it('limita los intentos de login', async () => {
     const limitado = request(createApp({ loginMaxIntentos: 3 }));
     const intento = () => limitado.post('/auth/login').send({ email: 'a@correo.cl', password: 'x' });
     for (let i = 0; i < 3; i++) expect((await intento()).status).toBe(401);
     expect((await intento()).status).toBe(429);
+  });
+
+  it('un login exitoso repetido no consume cupo (solo cuentan los fallidos)', async () => {
+    const limitado = request(createApp({ loginMaxIntentos: 2 }));
+    await registrar();
+    for (let i = 0; i < 5; i++) {
+      expect((await limitado.post('/auth/login').send({ email: 'ana@correo.cl', password: 'Clave1234' })).status).toBe(200);
+    }
+    const mal = () => limitado.post('/auth/login').send({ email: 'ana@correo.cl', password: 'Mala12345' });
+    expect((await mal()).status).toBe(401);
+    expect((await mal()).status).toBe(401);
+    expect((await mal()).status).toBe(429);
+  });
+
+  it('registro y login tienen limitadores separados', async () => {
+    const limitado = request(createApp({ loginMaxIntentos: 1, registroMaxIntentos: 2 }));
+    const reg = (email) => limitado.post('/auth/register').send({ nombre: 'Ana', email, password: 'Clave1234' });
+    expect((await reg('r1@correo.cl')).status).toBe(201);
+    expect((await reg('r2@correo.cl')).status).toBe(201);
+    expect((await reg('r3@correo.cl')).status).toBe(429);
+    // El login sigue disponible: no comparte contador con el registro.
+    expect((await limitado.post('/auth/login').send({ email: 'r1@correo.cl', password: 'Clave1234' })).status).toBe(200);
   });
 });

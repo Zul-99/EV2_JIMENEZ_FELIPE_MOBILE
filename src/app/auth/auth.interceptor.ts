@@ -9,7 +9,8 @@ import { AuthService } from './auth.service';
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  if (!req.url.startsWith(environment.apiUrl)) return next(req);
+  const api = environment.apiUrl;
+  if (req.url !== api && !req.url.startsWith(`${api}/`)) return next(req); // no es "apiUrl.otro-sitio.com"
 
   const token = auth.token();
   const peticion = token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;

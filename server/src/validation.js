@@ -7,6 +7,8 @@ export const TITULO_MAX = 60;
 export const DESCRIPCION_MAX = 200;
 /** Tope del data URL de la foto (~1,5 MB de imagen). */
 export const FOTO_MAX = 2_000_000;
+/** Precisión máxima aceptada del GPS, en metros (100 km ya es una lectura inútil). */
+export const ACCURACY_MAX = 100_000;
 
 const EMAIL_CON_DOMINIO = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const FOTO_DATA_URL = /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/;
@@ -44,8 +46,8 @@ export function validarTarea(body = {}) {
     if (typeof url !== 'string' || url.length > FOTO_MAX || !FOTO_DATA_URL.test(url)) {
       return { error: 'La foto no es válida o es demasiado grande.' };
     }
-    const nums = [latitude, longitude, accuracy];
-    if (nums.some((n) => n !== undefined && n !== null && !Number.isFinite(n))) {
+    const rango = (n, min, max) => n === undefined || n === null || (Number.isFinite(n) && n >= min && n <= max);
+    if (!rango(latitude, -90, 90) || !rango(longitude, -180, 180) || !rango(accuracy, 0, ACCURACY_MAX)) {
       return { error: 'La ubicación de la foto no es válida.' };
     }
     value.foto = { url, latitude, longitude, accuracy };

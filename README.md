@@ -1,433 +1,436 @@
-# Resumen del proyecto: App de Tareas (Ionic + Angular)
+# App de Tareas (EV2): Ionic + Angular + API Express + MongoDB
 
-## 0. Versión 2: cuentas, sesiones seguras y base de datos (MVP)
+Versión actual: **v2**. El historial de cambios está en [CHANGELOG.md](CHANGELOG.md).
 
-> Esta sección describe lo implementado según la **propuesta de mejoras** del informe v2.
-> Donde las secciones 5, 13 y 14 hablen de `localStorage` o de "base de datos pendiente",
-> **manda esta sección**: ahora las tareas y usuarios viven en MongoDB, detrás de una API.
+App de lista de tareas con cuentas de usuario. Cada persona se registra, inicia sesión y ve solo sus tareas. Las tareas pueden llevar una foto tomada con la cámara del dispositivo y la ubicación GPS de donde se tomó. Existe un rol `admin` que, además, puede ver y eliminar usuarios.
 
-### Qué cambió
+---
 
-| Mejora | Dónde está |
+## 1. Arquitectura
+
+```
+┌──────────────────────────────┐   HTTP/JSON, Bearer JWT   ┌────────────────────────────┐   Mongoose   ┌──────────────┐
+│ App Ionic/Angular (raíz)     │ ────────────────────────▶ │ API Express 5 (server/)    │ ───────────▶ │ MongoDB      │
+│ Capacitor 8 (Android)        │                           │ JWT + bcrypt + rate limit  │              │ (Atlas/local)│
+└──────────────────────────────┘                           └────────────────────────────┘              └──────────────┘
+```
+
+### Frontend (raíz del proyecto)
+
+- **Angular 22** con componentes standalone y **signals**; **Ionic 9**; **Capacitor 8** para Android.
+- Rutas (`src/app/app.routes.ts`): `/login`, `/register`, `/home` (tareas), `/users` (solo admin). `''` y cualquier otra ruta redirigen a `/login`.
+- Guards (`src/app/auth/auth.guards.ts`): `authGuard` (requiere sesión), `adminGuard` (requiere rol admin), `guestGuard` (login y registro; si ya hay sesión, va a `/home`).
+  Los guards solo ocultan pantallas. La autorización real está en la API.
+- `src/main.ts` registra `HttpClient` con `authInterceptor`, que agrega el header `Authorization: Bearer <token>` a las peticiones a `apiUrl`.
+- Servicios: `AuthService` (sesión y token), `TaskService` y `UserService` (llaman a la API), `LocationService` (GPS).
+
+### Backend (`server/`)
+
+| Archivo | Responsabilidad |
 |---|---|
-| **Pantalla inicial "Bienvenido"** (iniciar sesión / crear usuario) y **admin de demostración** | `src/app/auth/` (`login.page`, `register.page`) y `server/src/seed.js` |
-| **Roles**: `user` (sus propias tareas) y `admin` (además, pantalla Usuarios) | `auth.guards.ts` (`authGuard`, `adminGuard`, `guestGuard`) y `server/src/auth.js` (`auth`, `soloAdmin`) |
-| **Contraseñas con hash** (bcrypt, 12 rondas) y **sesión con JWT** (HS256, 1 hora, solo `sub` y `rol`) | `server/src/app.js`, `server/src/auth.js` |
-| **Política de contraseña** (8+ caracteres, mayúscula y número), validada en la app y en la API | `auth.validators.ts`, `server/src/validation.js` |
-| **Token en `@capacitor/preferences`**, interceptor `Authorization: Bearer …` y cierre de sesión ante un 401 | `auth.service.ts`, `auth.interceptor.ts` |
-| **Base de datos MongoDB** (Mongoose) con colecciones `users` y `tasks` | `server/src/models.js` |
-| **Tareas por usuario** (`userId` sale del token, nunca del cuerpo) y **foto + ubicación guardadas en la tarea** | `TaskService` (ahora con `HttpClient`), `home.page.ts` |
-| **Pantalla Usuarios solo para admin**: lista, cantidad de tareas por usuario y eliminar cuentas | `users.page.*`, `GET /users`, `DELETE /users/:id` |
-| Rate limit en login/registro, CORS limitado, mensajes genéricos de credenciales | `server/src/app.js` |
-| `appId` → `cl.felipejimenez.tareas` y nombre → `EV2_JIMENEZ_FELIPE` | `capacitor.config.ts`, `android/` |
+| `src/index.js` | Arranque: lee `.env`, conecta a MongoDB, crea el admin demo y levanta Express. |
+| `src/app.js` | Rutas, CORS, límites de intentos (rate limit) y manejo de errores. |
+| `src/auth.js` | Firma de JWT, middleware `auth` (verifica token y usuario en BD) y `soloAdmin`. |
+| `src/validation.js` | Reglas de validación de registro, tareas y foto (las que valen: la app también valida, pero se puede saltar). |
+| `src/models.js` | Esquemas de Mongoose (`users`, `tasks`) y formas públicas que se devuelven al cliente. |
+| `src/seed.js` | Crea el admin de demostración si no existe. |
+| `test/api.test.js` | Pruebas de la API (Vitest + Supertest + MongoDB en memoria). |
 
-### API REST (`server/`)
+---
 
-| Método y ruta | Acceso | Qué hace |
-|---|---|---|
-| `POST /auth/register` | Público | Valida, revisa que el correo no exista, guarda el hash y devuelve un JWT (siempre rol `user`). |
-| `POST /auth/login` | Público | Compara con el hash y devuelve un JWT. |
-| `GET /auth/me` | Token | Nombre, correo y rol del usuario conectado. |
-| `GET /tasks` | Token | Solo las tareas del usuario del token. |
-| `POST /tasks`, `PUT /tasks/:id`, `DELETE /tasks/:id` | Token (dueño) | Crear, editar, borrar; si la tarea es de otro usuario responde 404. |
-| `GET /users`, `DELETE /users/:id` | Solo admin | Listar (sin `passwordHash`, con cantidad de tareas) y eliminar cuentas (y sus tareas). No permite borrarse a sí mismo. |
+## 2. Seguridad y roles
 
-### Cómo ejecutarlo
+- **Contraseñas**: se guardan como hash con **bcrypt, 12 rondas**. El campo `passwordHash` tiene `select: false`, así que no sale en las consultas normales.
+- **Sesión**: **JWT firmado con HS256**, que expira en **1 hora**. El payload solo lleva `sub` (id del usuario) y `rol`. La verificación acepta solo HS256.
+- **Comprobación en cada petición**: el middleware `auth` busca al usuario en la BD. Si ya no existe, responde 401. El rol se toma de la BD y no del token, así que:
+  - un usuario borrado pierde el acceso al instante, aunque su token siga vigente;
+  - un cambio de rol surte efecto de inmediato, sin volver a iniciar sesión (un admin degradado recibe 403 en las rutas de admin).
+- **Roles**:
 
-**1. API** (necesita Node y una base MongoDB: un clúster gratuito de MongoDB Atlas o uno local):
+  | Rol | Puede |
+  |---|---|
+  | `user` | Crear, ver, editar y borrar **sus propias** tareas. |
+  | `admin` | Todo lo anterior, más listar usuarios y eliminar cuentas (`GET /users`, `DELETE /users/:id`). |
+
+  El registro público siempre crea `user`. Si el cliente envía un campo `rol`, se ignora.
+- **Aislamiento de tareas**: el `userId` sale siempre del token, nunca del cuerpo de la petición. Si pides, editas o borras una tarea ajena, la API responde 404 (no revela que existe).
+- **Mensajes genéricos**: el login responde "Credenciales inválidas" tanto si el correo no existe como si la contraseña está mal.
+- **Errores**: los errores inesperados responden 500 con un mensaje genérico, sin detalles internos.
+- **CORS**: solo permite los orígenes de `CORS_ORIGIN`.
+- **Sin cierre de sesión en el servidor**: no hay lista de revocación. Cerrar sesión borra el token del dispositivo; una copia del token sigue siendo válida hasta que expire (máximo 1 hora), salvo que la cuenta se borre.
+
+---
+
+## 3. Requisitos
+
+- **Node.js** (el proyecto no declara una versión mínima en `package.json`; se recomienda la LTS actual).
+- **npm**.
+- **MongoDB**: un clúster gratuito M0 de MongoDB Atlas, o una instancia local.
+- Para Android: **Android Studio** y un emulador o un dispositivo con depuración USB.
+- La primera vez que corren las pruebas de la API, `mongodb-memory-server` descarga un binario de `mongod`.
+
+---
+
+## 4. Instalación y configuración
+
+### 4.1 Dependencias
+
+```bash
+# En la raíz del proyecto (la app)
+npm install
+
+# En server/ (la API)
+cd server
+npm install
+```
+
+### 4.2 Variables de entorno de la API
+
+Copia la plantilla y completa los valores. El archivo `.env` nunca debe subirse al repositorio (`server/.gitignore` lo excluye).
 
 ```bash
 cd server
-npm install
-cp .env.example .env     # completar MONGODB_URI, JWT_SECRET y ADMIN_DEMO_PASSWORD
-npm start                # http://localhost:3000 (al arrancar crea admin@demo.cl si no existe)
-npm test                 # 15 pruebas con una MongoDB en memoria (la primera vez descarga mongod)
+cp .env.example .env        # en Windows: copy .env.example .env
 ```
 
-**2. App** (desde la carpeta raíz del proyecto):
+Valores a definir en `server/.env`:
+
+- **`MONGODB_URI`**: cadena de conexión de Atlas o de tu MongoDB local (la plantilla trae `mongodb://127.0.0.1:27017/ev2_tareas`).
+- **`JWT_SECRET`**: tu propio secreto, de **al menos 16 caracteres**. La plantilla trae `CAMBIAR_ESTO`, y la API **rechaza** ese valor (y cualquier valor que empiece por `CAMBIAR_ESTO`). Un secreto largo y aleatorio se puede generar con:
+  ```bash
+  node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+  ```
+- **`ADMIN_DEMO_PASSWORD`**: contraseña del admin de demostración (`admin@demo.cl`). Debe cumplir la política de contraseñas (8 a 72 caracteres, al menos una mayúscula y un número). Para que funcione el botón **"cuenta demo"** de la app en desarrollo, debe ser **`Admin123!`**, la misma que trae `src/environments/environment.ts`.
+
+Comportamiento del admin demo:
+
+- Se crea al arrancar la API **solo si no existe** `admin@demo.cl` en la BD y `NODE_ENV` no es `production`. Con `NODE_ENV=production` no se crea.
+- Si el admin ya existe, el seed **no lo recrea ni actualiza**. Si cambias `ADMIN_DEMO_PASSWORD` después, el admin conserva la contraseña anterior.
+- Si falta `ADMIN_DEMO_PASSWORD`, tiene el valor de ejemplo o no cumple la política, y el admin todavía no existe, la API **no arranca** con un error claro.
+
+### 4.3 Tabla de variables de entorno (`server/.env`)
+
+| Variable | Obligatoria | Por defecto | Descripción |
+|---|---|---|---|
+| `PORT` | No | `3000` | Puerto en el que escucha Express. |
+| `MONGODB_URI` | **Sí** | (ninguno) | Cadena de conexión de MongoDB. Si falta, la API no arranca. |
+| `JWT_SECRET` | **Sí** | (ninguno) | Secreto para firmar los JWT. Mínimo 16 caracteres; `CAMBIAR_ESTO` no se acepta. |
+| `ADMIN_DEMO_PASSWORD` | Sí, salvo con `NODE_ENV=production` o si el admin ya existe | (ninguno) | Contraseña de `admin@demo.cl`. Debe cumplir la política de contraseñas. |
+| `CORS_ORIGIN` | Recomendable | vacío (ningún origen permitido) | Orígenes permitidos, separados por comas. La plantilla trae `http://localhost:4200,http://localhost,https://localhost,capacitor://localhost`. |
+| `TRUST_PROXY` | No | `false` | Ver nota de abajo. |
+| `NODE_ENV` | No | (no definido) | Si vale `production`, no se crea el admin demo. |
+
+**`TRUST_PROXY`** controla si Express confía en la cabecera `X-Forwarded-For` para saber la IP real del cliente (lo usa el límite de intentos):
+
+- `false` (por defecto), vacío: no confía en el proxy.
+- `true`: confía en todos los saltos de la cabecera `X-Forwarded-For` (no lo uses si la API está expuesta directamente a internet, porque cualquiera podría falsear la IP).
+- Un número, por ejemplo `1`: número de saltos de proxy de confianza. Úsalo si hay un **proxy inverso** delante de la API (Nginx, Render, Railway, etc.).
+- Si no lo activas detrás de un proxy, el límite de intentos verá la IP del proxy y no la del cliente: todos los usuarios compartirían el mismo cupo.
+
+### 4.4 Configuración de la app
+
+| Archivo | Cuándo se usa | Contenido relevante |
+|---|---|---|
+| `src/environments/environment.ts` | `npm start` (`ng serve`, configuración `development`) | `apiUrl: 'http://localhost:3000'` (valor actual); `mostrarCuentaDemo: true`; `demoAdmin` con `admin@demo.cl` / `Admin123!`. |
+| `src/environments/environment.prod.ts` | `npm run build` (configuración `production`, la que usa `angular.json` por defecto) | `apiUrl: 'https://tu-api.example.com'`, que es un **placeholder** y hay que cambiarlo por la URL HTTPS de tu despliegue. No se modificó. `mostrarCuentaDemo: false`. |
+
+Notas:
+
+- En `environment.ts`, el valor actual de `apiUrl` es `http://localhost:3000`. El comentario del propio archivo indica que en el **emulador de Android** hay que usar `http://10.0.2.2:3000`, porque `localhost` dentro del emulador apunta al propio emulador. Ese cambio hay que hacerlo a mano.
+- `angular.json` define `build` con `defaultConfiguration: "production"` y un `fileReplacements` que cambia `environment.ts` por `environment.prod.ts`. Por eso, un `npm run build` a secas usa el placeholder de producción.
+
+---
+
+## 5. Ejecutar en desarrollo
+
+### 5.1 API
 
 ```bash
-npm install
-npm start                # http://localhost:4200 → pantalla "Bienvenido"
-npm test -- --watch=false
+cd server
+npm start        # node src/index.js
+# o, con recarga automática:
+npm run dev      # node --watch src/index.js
 ```
 
-- La URL de la API se configura en `src/environments/environment.ts` (`apiUrl`). En el **emulador de
-  Android** hay que usar `http://10.0.2.2:3000` (en el emulador, `localhost` es el propio emulador).
-- La cuenta de demostración que se muestra en la pantalla de inicio está en `environment.demoAdmin`
-  (`admin@demo.cl` / `Admin123!`; debe coincidir con `ADMIN_DEMO_PASSWORD` del servidor).
-  En `environment.prod.ts` se oculta (`mostrarCuentaDemo: false`).
-- `capacitor.config.ts` activa `cleartext` y `androidScheme: 'http'` **solo para desarrollo**. En producción
-  la API debe estar en HTTPS (Render/Railway + Atlas), `apiUrl` apuntar a ella y esas dos líneas quitarse.
-- En producción definir `CORS_ORIGIN` con los orígenes reales y usar un `JWT_SECRET` largo y aleatorio.
+Al arrancar debe aparecer `API escuchando en http://localhost:3000`. La primera vez también aparece `Admin de demostración creado: admin@demo.cl`.
 
-### Limitaciones de este MVP
+Comprobación rápida: `GET http://localhost:3000/health` responde `{"ok":true}`.
 
-- El JWT no se puede revocar antes de que expire (1 hora); eliminar una cuenta corta el acceso a sus tareas, pero
-  el token sigue siendo "válido" hasta vencer (`GET /auth/me` ya responde 401 si la cuenta no existe).
-- El token se guarda en Preferences (no cifrado); un almacenamiento seguro nativo queda para una etapa posterior.
-- La foto viaja como data URL dentro de la tarea (reducida a 800 px de ancho). Para muchas fotos conviene
-  guardarlas en un almacenamiento de archivos y dejar solo el link en la tarea.
+### 5.2 App en el navegador
+
+```bash
+# En la raíz del proyecto
+npm start        # ng serve, http://localhost:4200
+```
+
+Se abre la pantalla **"Bienvenido"** (`/login`). Con `mostrarCuentaDemo: true`, el botón de cuenta demo rellena el formulario con `admin@demo.cl` / `Admin123!`.
+
+En el navegador de un PC no hay GPS: la ubicación sale del Wi-Fi o de la IP, así que puede tener cientos de metros de error o incluso más (la app lo marca como "aproximada" si supera 1 km).
 
 ---
 
-## 1. ¿Qué hace la app?
+## 6. Probar en Android
 
-Es una **lista de tareas** con gestión de usuarios y acceso a funciones del celular:
+Capacitor usa `http://localhost` como origen dentro de la app, por eso `CORS_ORIGIN` incluye `http://localhost` y `capacitor://localhost` en la plantilla.
 
-- Escribes un **título** y una **descripción**.
-- Presionas **"Agregar"** y la tarea aparece en la lista.
-- Cada tarea tiene un **lápiz** para editarla y un **ícono de basura** para borrarla. Antes de borrarla, la app te pregunta si estás seguro.
-- Si no hay tareas, aparece el mensaje **"No hay tareas todavía"**.
-- Puedes **tomar una foto** con la cámara; la app le adjunta las **coordenadas GPS** de donde se tomó, como pie de foto con link a Google Maps.
-- Hay **cuentas**: cada persona crea su usuario, inicia sesión y ve solo sus tareas. El administrador de demostración tiene además la pantalla **Usuarios** (ver sección 0).
-- Los datos se guardan en **MongoDB** a través de una API (ver sección 0); ya no dependen del dispositivo.
+### 6.1 Configuración de Capacitor (`capacitor.config.ts`)
+
+- `appId`: `cl.felipejimenez.tareas`; `appName`: `EV2_JIMENEZ_FELIPE`; `webDir`: `www`.
+- Bloque `server` con **`cleartext: true`** y **`androidScheme: 'http'`**. Solo sirven para desarrollo: permiten que la WebView hable con una API local por HTTP (sin TLS). El propio archivo indica que, en producción, la API debe ir por HTTPS y que estas dos líneas se pueden quitar.
+
+### 6.2 Emulador
+
+1. En `src/environments/environment.ts`, pon `apiUrl: 'http://10.0.2.2:3000'`.
+2. Arranca la API (`cd server && npm start`).
+3. Genera el build con la configuración de desarrollo, para que se use `environment.ts` y no el placeholder de producción:
+   ```bash
+   npx ng build --configuration development
+   npx cap sync android
+   npx cap open android     # ejecutar desde Android Studio
+   ```
+   Esto se deduce de `angular.json`; no lo he probado en un emulador real.
+
+### 6.3 Dispositivo físico
+
+1. PC y celular deben estar en la **misma red Wi-Fi**.
+2. Averigua la IP LAN del PC (en Windows, `ipconfig`; busca la IPv4 del adaptador Wi-Fi o Ethernet).
+3. Permite el puerto 3000 de entrada en el firewall de Windows (red privada). Sin esto, el celular no llega a la API.
+4. Pon en `environment.ts`: `apiUrl: 'http://<IP_LAN_DEL_PC>:3000'` (por ejemplo `http://192.168.1.20:3000`, valor ilustrativo).
+5. Revisa que `CORS_ORIGIN` incluya `http://localhost` (ya viene así en la plantilla).
+6. Compila, sincroniza y ejecuta como en el emulador (`npx ng build --configuration development`, `npx cap sync android`, `npx cap open android`).
+
+Antes de publicar:
+
+- Despliega la API en un servicio con HTTPS (Render, Railway, etc.), con MongoDB Atlas y `NODE_ENV=production`.
+- Cambia `apiUrl` en `environment.prod.ts` por esa URL HTTPS.
+- Quita `cleartext` y `androidScheme` de `capacitor.config.ts`.
+- Define `CORS_ORIGIN` con los orígenes reales y `TRUST_PROXY` si hay proxy.
+
+### 6.4 Android: permisos y copias de seguridad
+
+- `android/app/src/main/AndroidManifest.xml` declara `INTERNET`, `ACCESS_FINE_LOCATION` y `ACCESS_COARSE_LOCATION`.
+- `android:allowBackup="false"` impide que Android incluya los datos de la app (entre ellos el token) en las copias de seguridad del sistema.
 
 ---
 
-## 2. Tecnologías usadas
+## 7. Funcionalidades
 
-| Tecnología | Para qué sirve |
+### 7.1 Cuentas y sesión
+
+- **Registro** (`/register`): nombre, correo y contraseña. Tras registrarse, la sesión queda iniciada.
+- **Inicio de sesión** (`/login`).
+- **Token**: se guarda con `@capacitor/preferences` (clave `token`). Preferences no cifra el valor; es una limitación conocida.
+- **Al abrir la app** (`AuthService.restore()`):
+  - Si el token guardado ya venció según su campo `exp`, se borra y se muestra el login.
+  - Si sigue vigente, se pide `GET /auth/me`:
+    - **401** (token rechazado o usuario borrado): se cierra la sesión.
+    - **Error de red o 5xx**: la sesión se mantiene con `perfilPendiente = true`. La pantalla de tareas reintenta `GET /auth/me` al entrar.
+- **Respuesta 401 en cualquier otra petición** (con sesión iniciada): el interceptor cierra la sesión y lleva a `/login`. En login y registro, un 401 significa credenciales incorrectas y no cierra nada.
+- **Cerrar sesión**: botón en la pantalla de tareas. Borra el token del dispositivo.
+
+### 7.2 Tareas (`/home`)
+
+- **Título**: obligatorio, máximo 60 caracteres (sin contar espacios sobrantes; no puede ser solo espacios).
+- **Descripción**: opcional, máximo 200 caracteres.
+- **Agregar**, **editar** (el botón cambia a "Guardar cambios"; "Cancelar edición" sale del modo edición) y **borrar** (pide confirmación).
+- Si la API falla al guardar o cargar, se muestra el error y el formulario se conserva para reintentar.
+- Al editar sin tomar una foto nueva, la tarea conserva su foto.
+
+### 7.3 Foto con ubicación
+
+La ubicación se adjunta a la foto. No hay un botón aparte.
+
+1. **Al pulsar la cámara** (`tomarFoto()`), la app **empieza a buscar la ubicación en paralelo** con la apertura de la cámara, para que el GPS se caliente mientras se encuadra.
+   - La cámara es la trasera, siempre (`CameraSource.Camera`, no la galería). Calidad 70 y ancho máximo 800 px, como data URL.
+2. **Búsqueda de ubicación** (`LocationService.obtenerMejorUbicacion()`):
+   - `watchPosition` con `enableHighAccuracy: true`, `maximumAge: 0` y tiempo máximo de **15 segundos**.
+   - Se queda con la lectura de **menor precisión** (`coords.accuracy`). Se detiene al llegar a **20 m o menos**, o al cumplirse los 15 segundos, y luego llama a `clearWatch`.
+   - Los errores de "tiempo agotado" o "posición no disponible" no cortan la búsqueda. Solo el **permiso denegado** la corta.
+   - **Respaldo de baja precisión**: solo si no llegó **ninguna** lectura y el error no fue de permiso. Usa `getCurrentPosition` con `enableHighAccuracy: false`, `maximumAge: 20000` y `timeout: 10000`.
+3. **Pie de foto**: muestra las coordenadas como enlace a Google Maps (en Android abre la app de Maps si está instalada), la precisión (`± 8 m`, `± 2,5 km`) y "(aproximada)" si el error supera 1 km.
+4. **Avisos**:
+   - Si Android 12+ solo dio permiso de ubicación **aproximada**, se avisa que la active como precisa.
+   - Si la precisión es peor que **100 m**, se avisa que active el GPS o salga a un lugar abierto.
+5. **Cancelar la cámara**: no se muestra ningún error. La búsqueda en curso se descarta y su resultado se ignora.
+   - Cualquier otro fallo de la cámara muestra "Error al tomar foto, por favor intentalo nuevamente."
+   - La detección de cancelación se basa en que el mensaje del error contenga "cancel" (ver sección 10).
+6. **Quitar foto**: botón que descarta la foto pendiente y su ubicación. **Cancelar edición** también descarta la foto y la ubicación pendientes.
+7. **Guardar**: no se puede guardar mientras se busca la ubicación. La foto se envía como `{ url, latitude, longitude, accuracy }`. Si la ubicación no llegó (o falló), se envía solo `{ url }`.
+
+### 7.4 Usuarios (`/users`, solo admin)
+
+- El botón **Usuarios** de la pantalla de tareas aparece solo si el rol del token es `admin`. La ruta tiene `adminGuard`, pero la protección real es `GET /users`, que responde 403 a un usuario normal.
+- La pantalla lista los usuarios registrados con el número de tareas de cada uno, y permite eliminar una cuenta tras confirmar. No ofrece borrar la cuenta en uso. Eliminar una cuenta borra también sus tareas.
+- No hay alta de usuarios desde esta pantalla: las cuentas se crean con el registro.
+
+---
+
+## 8. API REST
+
+Base: `http://localhost:3000` (o la URL de tu despliegue). Las rutas privadas requieren el header `Authorization: Bearer <token>`.
+
+Formato de errores: `{ "error": "mensaje" }`.
+
+| Método y ruta | Acceso | Códigos de respuesta | Descripción |
+|---|---|---|---|
+| `GET /health` | Público | 200 | Comprobación de estado: `{ "ok": true }`. |
+| `POST /auth/register` | Público (límite de registro) | **201** `{ token, user }`, **400** validación, **409** correo ya registrado, **429** | Crea un usuario con rol `user` y devuelve un JWT. |
+| `POST /auth/login` | Público (límite de login) | **200** `{ token, user }`, **401** credenciales inválidas, **429** | Inicia sesión. El 401 es genérico (no revela si el correo existe). |
+| `GET /auth/me` | Token | **200** `{ id, nombre, email, rol }`, **401** | Datos del usuario del token. |
+| `GET /tasks` | Token | **200** (array), **401** | Solo las tareas del usuario del token, por fecha de creación. |
+| `POST /tasks` | Token | **201** tarea, **400** validación, **401** | Crea una tarea. `userId` sale del token. |
+| `PUT /tasks/:id` | Token (dueño) | **200** tarea, **400** validación, **404** no existe / id mal formado / tarea ajena, **401** | Reemplaza título, descripción y foto. **Si no envías `foto`, la tarea queda sin foto.** |
+| `DELETE /tasks/:id` | Token (dueño) | **204**, **404** no existe / id mal formado / tarea ajena, **401** | Borra una tarea. |
+| `GET /users` | Solo admin | **200** (array), **401**, **403** | Lista usuarios con `tareas` (cantidad). No incluye el hash. |
+| `DELETE /users/:id` | Solo admin | **204**, **400** intento de borrar la propia cuenta, **404** no existe / id mal formado, **401**, **403** | Borra el usuario y todas sus tareas. |
+
+Notas:
+
+- **401** en rutas privadas significa token ausente, mal firmado, vencido o usuario inexistente (borrado). El mensaje es el mismo en todos los casos.
+- **403** significa que el token es válido pero el rol no es `admin`.
+- En `PUT /tasks/:id`, la validación del cuerpo se comprueba antes que el id: un cuerpo inválido responde 400 aunque el id no exista.
+- Errores globales: **400** `JSON inválido.` si el cuerpo no es JSON válido; **413** `La petición es demasiado grande.` si supera 3 MB; **500** `Error interno del servidor` para el resto.
+
+Forma de una tarea (`publicTask`):
+
+```json
+{ "id": "...", "title": "Comprar pan", "description": "", "foto": { "url": "data:image/jpeg;base64,...", "latitude": -33.45, "longitude": -70.66, "accuracy": 12 } }
+```
+
+`foto` es `null` si la tarea no tiene foto. Los campos de ubicación pueden faltar si la foto se guardó sin GPS.
+
+Ejemplo de inicio de sesión:
+
+```bash
+curl -X POST http://localhost:3000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@demo.cl","password":"<ADMIN_DEMO_PASSWORD>"}'
+```
+
+### 8.1 Límites de validación
+
+Los valores vienen de `server/src/validation.js` y `server/src/models.js`. La app aplica las mismas reglas en el formulario, pero la API es la que vale.
+
+| Campo | Regla |
 |---|---|
-| **Angular** | El framework con el que se programa la app (TypeScript + HTML). |
-| **Ionic** | Da los componentes visuales con aspecto de app móvil (`ion-button`, `ion-list`, etc.). |
-| **Capacitor** | Convierte la app web en una app de Android o iOS. |
-| **@ionic/pwa-elements** | Visor de cámara para cuando la app corre en el navegador. |
-| **Sass (SCSS)** | Es CSS con extras (variables, funciones, mixins). |
-| **Vitest** | Corre los tests (pruebas automáticas). |
+| Nombre | Entre **2 y 50** caracteres después de quitar espacios sobrantes (`NOMBRE_MAX = 50`). |
+| Correo | Formato `algo@dominio.ext` (exige dominio). Máximo **100** caracteres (`EMAIL_MAX`). Se guarda en minúsculas y sin espacios. |
+| Contraseña | Entre **8 y 72** caracteres (72 es el límite de bcrypt), al menos **una mayúscula** y **un número**. |
+| Título | Obligatorio tras quitar espacios; máximo **60** (`TITULO_MAX`). |
+| Descripción | Opcional; máximo **200** (`DESCRIPCION_MAX`). |
+| Foto | Data URL `data:image/png`, `jpeg` o `webp` en base64. Máximo **2.000.000** caracteres (`FOTO_MAX`, ~1,5 MB de imagen). |
+| Latitud | Número entre **-90 y 90** (opcional). |
+| Longitud | Número entre **-180 y 180** (opcional). |
+| Precisión (`accuracy`) | Número entre **0 y 100.000** metros (`ACCURACY_MAX`). |
+| Cuerpo JSON | Máximo **3 MB** (`express.json({ limit: '3mb' })`). |
+
+El esquema de Mongoose repite los límites de nombre (50), correo (100), título (60) y descripción (200).
+
+### 8.2 Límite de intentos (rate limit)
+
+- Ventana de **15 minutos**, por dirección IP.
+- **Login**: **10** intentos **fallidos** por ventana. Los inicios de sesión correctos no cuentan (`skipSuccessfulRequests`), así que entrar bien repetidamente no gasta cupo.
+- **Registro**: **10** peticiones por ventana (cuentan todas, también las exitosas). Tiene un límite propio: registrarse no gasta el cupo de login.
+- Al superarlo responde **429** con `{ "error": "Demasiados intentos. Prueba de nuevo en unos minutos." }` y cabeceras `RateLimit`.
+- El contador está en memoria (el almacén por defecto de `express-rate-limit`): no se comparte entre procesos y se reinicia al reiniciar la API.
+- Detrás de un proxy, configura `TRUST_PROXY` (sección 4.3) para que el límite use la IP real del cliente.
 
 ---
 
-## 3. Carpetas importantes
+## 9. Comandos
 
-```
-src/
-├── main.ts              → Aquí arranca la app
-├── global.scss          → Estilos para toda la app
-├── theme/variables.scss → Colores de la app
-└── app/
-    ├── app.component.*  → Componente raíz (el "contenedor" de todo)
-    ├── app.routes.ts    → Rutas (qué página se ve en cada URL)
-    ├── home/            → La página principal (la de las tareas)
-    ├── users/           → La página de usuarios
-    ├── models/task.ts   → Cómo es una tarea (su forma)
-    ├── models/user.ts   → Cómo es un usuario (su forma)
-    ├── services/task.service.ts → Dónde se guardan y manejan las tareas
-    ├── services/location.service.ts → Obtiene la ubicación GPS más precisa
-    └── services/user.service.ts → Dónde se guardan y manejan los usuarios
-src/assets/cyberpunk.jpg → Imagen de fondo de la app
-android/                 → Proyecto nativo de Android (generado por Capacitor)
-```
-
-**Fácil de recordar:**
-- **Model** = la **forma** de los datos.
-- **Service** = la **lógica** y los datos.
-- **Page** = lo que el usuario **ve**.
-
----
-
-## 4. El modelo: `models/task.ts`
-
-```ts
-export interface Task {
-  id: number;
-  title: string;
-  description: string;
-}
-```
-
-Una **interface** dice cómo debe ser un objeto. Aquí, toda tarea tiene:
-- `id` → un número único para identificarla.
-- `title` → el título.
-- `description` → la descripción.
-
----
-
-## 5. El servicio: `services/task.service.ts`
-
-El servicio **guarda las tareas** en un **`signal`** y tiene 4 funciones:
-
-| Método | Qué hace |
-|---|---|
-| `getAll()` | Devuelve todas las tareas. |
-| `add(title, description)` | Crea una tarea nueva y la agrega. Su `id` sale de un contador que parte en `Date.now()` y suma 1 cada vez, así nunca se repite. |
-| `remove(id)` | Borra la tarea con ese id (usa `filter`). |
-| `update(task)` | Reemplaza una tarea por su versión nueva (usa `map`). Se usa al **editar** una tarea. |
-
-### ¿Por qué un `signal`?
-
-Un `signal` es una "caja" con un valor que **avisa a Angular cuando cambia**, para que
-la pantalla se actualice sola. Se lee con `tasks()` y se cambia con `tasks.update(...)`.
-
-Esta app funciona **sin `zone.js`** (lo normal en las versiones nuevas de Angular), así que Angular solo redibuja
-cuando algo le avisa. Si los datos estuvieran en un arreglo normal, al borrar desde
-una alerta de Ionic la pantalla no se actualizaría hasta el siguiente clic.
-Por eso `UserService` también usa `signal`.
-
-`@Injectable({ providedIn: 'root' })` significa que hay **un solo servicio para toda la app**, y cualquier página puede usarlo.
-
-### Persistencia con `localStorage`
-
-Al crearse, el servicio lee las tareas guardadas con `loadFromStorage('tasks')`.
-Además, en el constructor tiene un **`effect`**:
-
-```ts
-effect(() => saveToStorage(STORAGE_KEY, this.tasks()));
-```
-
-Un `effect` se ejecuta de nuevo **cada vez que cambia un signal que lee**. Como lee
-`this.tasks()`, cada vez que se agrega, edita o borra una tarea, la lista se guarda sola
-en `localStorage`. Así, `add`, `remove` y `update` no tuvieron que cambiar.
-
-> ℹ️ `localStorage` guarda los datos **solo en ese navegador/dispositivo**. No es una base de datos (ver sección 14).
-
----
-
-## 6. La página: `home/`
-
-Tiene 3 archivos:
-
-- **`home.page.html`** → lo que se ve (la plantilla).
-- **`home.page.ts`** → la lógica (TypeScript).
-- **`home.page.scss`** → los estilos de esta página.
-
-### Lógica (`home.page.ts`)
-
-```ts
-private taskService = inject(TaskService);       // usa el servicio
-private alertController = inject(AlertController); // para mostrar alertas
-
-title = '';        // lo que se escribe en "Título"
-description = '';  // lo que se escribe en "Descripción"
-editingTaskId: number | null = null; // id de la tarea que se está editando (null = ninguna)
-```
-
-- **`inject()`** → trae el servicio a la página (esto se llama *inyección de dependencias*).
-- **`get tasks()`** → le pide las tareas al servicio para mostrarlas.
-- **`errorTarea`** → devuelve el mensaje de error del formulario (o `''` si está bien). Valida que el
-  título no sea solo espacios, que tenga máximo **60** caracteres y que la descripción tenga máximo **200**.
-  El mensaje se muestra en rojo con `ion-note`, y los inputs tienen contador de caracteres (`counter`).
-- **`puedeGuardar`** → `true` solo si hay título y no hay errores; controla si el botón está activo.
-- **`addTask()`**:
-  1. Si `puedeGuardar` es `false`, no hace nada.
-  2. Si no, agrega la tarea con `trim()` (borra los espacios del principio y del final).
-  3. Si se está editando (`editingTaskId` no es `null`), usa `update()` en vez de `add()`.
-  4. Limpia los campos.
-- **`editTask(task)`** → copia la tarea al formulario y el botón cambia a "Guardar cambios".
-- **`cancelEdit()`** → sale del modo edición y limpia los campos.
-- **`deleteTask(id)`** → muestra una alerta con "Cancelar" y "Borrar". Solo si presionas "Borrar", la tarea se elimina.
-- **`addIcons({ ... })`** → registra los íconos que usa la página (basura, lápiz, cámara, ubicación).
-
-### Foto con ubicación (Capacitor)
-
-No hay un botón aparte de ubicación: **la ubicación va adjunta a la foto**.
-
-- **`tomarFoto()`** → usa `Camera.getPhoto()` del plugin `@capacitor/camera` con
-  `source: CameraSource.Camera` y `webUseInput: false`, así **siempre abre la cámara** (no la galería):
-  - en **Android** abre la app de cámara (cámara trasera);
-  - en el **navegador** abre la webcam con el visor de `@ionic/pwa-elements`, que se activa en
-    `src/main.ts` con `defineCustomElements(window)`. Si el equipo no tiene cámara, Capacitor ofrece elegir un archivo.
-
-  Cuando hay foto, llama a `adjuntarUbicacion()`.
-- **`adjuntarUbicacion()`** → le pide la ubicación a `services/location.service.ts` y la guarda
-  junto a la foto. Si se toma otra foto antes de que llegue la ubicación de la anterior, esa
-  ubicación vieja se descarta (contador `fotoActual`).
-- **Pie de foto** (`<figure>` + `<figcaption>`): muestra "Obteniendo ubicación…" mientras busca, y luego
-  las **coordenadas** como link **clickeable a Google Maps** (`linkMapa`) más la **precisión (± metros)**.
-  En Android, el link abre la app de Google Maps si está instalada.
-- **`foto`, `ubicacion`, `buscandoUbicacion`, `mensajeDispositivo` y `linkMapa` son `signal`/`computed`.**
-  La app funciona sin `zone.js`, así que si fueran variables normales, la foto y la ubicación
-  (que llegan después de un `await`) no aparecerían hasta el siguiente clic o cambio de pestaña.
-  En la plantilla se leen como función: `foto()`, `ubicacion()`, etc.
-- **Precisión legible:** `formatearPrecision()` muestra el error en formato chileno (`Intl.NumberFormat('es-CL')`):
-  `± 8 m` si es menor a 1 km, o `± 2,5 km` / `± 1.277 km` si es mayor. Si el error supera **1 km**
-  (`UMBRAL_APROXIMADA`), el pie de foto agrega **"(aproximada)"**. Esto pasa, por ejemplo, en un PC sin GPS,
-  donde el navegador ubica por la IP y solo sabe el país o la ciudad.
-- La foto y su pie se muestran **centrados** en la tarjeta (`.photo-figure` con `flex` + `align-items: center`).
-- Ambas usan `try/catch`: si falla la cámara o la ubicación (sin permisos, GPS apagado), se muestra un mensaje.
-- Los permisos de ubicación están en `android/app/src/main/AndroidManifest.xml`.
-
-#### ¿Por qué la ubicación a veces queda "cerca pero lejos"?
-
-Antes se usaba `getCurrentPosition()`, que devuelve **la primera lectura** que tenga el
-celular. Esa lectura casi siempre viene de **Wi-Fi o de las antenas** (cientos de metros de
-error), porque el GPS tarda unos segundos en "enganchar" satélites.
-
-Ahora `LocationService.obtenerMejorUbicacion()` usa **`watchPosition()`**: escucha varias
-lecturas seguidas y **se queda con la de menor error** (`coords.accuracy`). Se detiene apenas
-logra **20 m o menos**, o a los **15 segundos** como máximo, y apaga el seguimiento con
-`clearWatch()` para no gastar batería. Se usa `maximumAge: 0` para no recibir una posición vieja guardada.
-
-- Los errores de **tiempo agotado** o **posición no disponible** no cortan la búsqueda (en un PC sin
-  GPS son normales al pedir alta precisión). Solo **permiso denegado** la corta de inmediato.
-- Si en esos 15 segundos no llegó ninguna lectura, se hace un **intento de respaldo** con
-  `getCurrentPosition()` en baja precisión (Wi-Fi / IP), para que la foto igual tenga coordenadas.
-
-Además la app avisa cuando:
-- la precisión es peor que **100 m** (GPS apagado, bajo techo, etc.),
-- en Android 12+ el usuario dio solo permiso de **ubicación aproximada** (≈1–3 km de error).
-
-> ℹ️ En el **navegador de un PC** no hay GPS: la ubicación sale del Wi-Fi o de la IP, así que
-> puede tener cientos de metros de error. Para probar la precisión real hay que usar el **celular**.
-
-El plugin se inyecta con el token `GEOLOCATION`, así los tests pueden usar un GPS falso.
-
-### Vista (`home.page.html`)
-
-- **`[(ngModel)]="title"`** → *two-way binding*: lo que escribes en el input se guarda en la variable `title`, y si la variable cambia, el input también cambia.
-- **`(click)="addTask()"`** → cuando haces clic, se llama a esa función.
-- **`@for (task of tasks; track task.id)`** → repite el bloque una vez por cada tarea. `track` le dice a Angular cómo distinguir cada tarea.
-- **`@empty`** → lo que se muestra si la lista está vacía.
-- **`{{ task.title }}`** → muestra el valor de la variable en pantalla (*interpolación*).
-
----
-
-## 7. Rutas: `app.routes.ts`
-
-```ts
-{ path: 'users', loadComponent: () => import('./users/users.page')... },
-{ path: 'home', loadComponent: () => import('./home/home.page')... },
-{ path: '', redirectTo: 'home', pathMatch: 'full' },
-```
-
-- Si entras a `/home`, se muestra la página Home.
-- Si entras a `/users`, se muestra la página de usuarios.
-- Si entras a `/` (sin nada), te **redirige** a `/home`.
-- `loadComponent` = la página se carga **solo cuando se necesita** (*lazy loading*).
-
----
-
-## 8. Colores y tema
-
-- **Fondo:** las páginas usan `<ion-content class="city-bg">`, que pone la imagen
-  `src/assets/cyberpunk.jpg` con una capa oscura encima para que el texto se lea bien.
-- **Tarjetas "de vidrio":** las clases `.glass-card` (formularios) y `.glass-item` (cada
-  tarea o usuario) usan fondo semitransparente + `backdrop-filter: blur(...)`.
-  Están en `global.scss` para reutilizarlas en todas las páginas.
-- **Avatar de usuario:** `<ion-avatar>` es el componente redondo de Ionic para fotos de
-  perfil. Muestra las iniciales del nombre (método `initials()` en `users.page.ts`);
-  para poner una foto real basta con un `<img>` dentro del `ion-avatar`.
-
-- **`global.scss`** importa los estilos base de Ionic y activa el **modo oscuro siempre** (`dark.always.css`).
-- **`theme/variables.scss`** define los colores propios:
-  - `primary` → cian neón
-  - `secondary` → magenta neón
-  - `tertiary` → índigo
-  - `danger` → rojo
-  - También el fondo, la barra superior y los ítems.
-- Usa un **mixin** (`ion-color`), que es como una "función" de Sass para no repetir código: genera todas las variantes de un color (normal, más oscuro, más claro, etc.).
-
----
-
-## 9. Tests
-
-| Archivo | Qué comprueba |
-|---|---|
-| `services/location.service.spec.ts` | Con un GPS falso: que se queda con la lectura más precisa, que se detiene al llegar a 20 m, que si se acaba el tiempo devuelve la mejor lectura, y que ignora errores de "tiempo agotado", que usa el respaldo de baja precisión si no llega ninguna lectura, y que corta de inmediato si se niega el permiso. |
-| `services/task.service.spec.ts` | Que el servicio se crea, que se puede agregar y borrar una tarea, y que las tareas siguen ahí después de "recargar" (se crea un servicio nuevo y lee el `localStorage`). |
-| `home/home.page.spec.ts` | Editar una tarea sin duplicarla, cancelar la edición, que la tarea desaparece de pantalla apenas se confirma el borrado, que borrar la tarea en edición limpia el formulario, que se rechazan títulos de solo espacios y textos demasiado largos, que la ubicación de la foto aparece como pie de foto con link a Google Maps, que la foto y el pie se actualizan en pantalla sin otro clic (signals), que se descarta la ubicación tardía de una foto anterior, y que se avisa si no se pudo obtener la ubicación. |
-| `users/users.page.spec.ts` | Agregar un usuario (con `trim()`), rechazar nombres muy cortos, correos sin dominio (`ana@correo`) y correos repetidos, que el usuario solo se borra al confirmar y desaparece de pantalla al instante, y las iniciales del avatar. |
-
-En los tests, el `AlertController` se reemplaza por uno falso (*mock*) para poder
-"presionar" el botón **Borrar** desde el código. Además, `src/test-setup.ts` limpia el
-`localStorage` antes de cada test para que los datos de uno no aparezcan en otro.
-
----
-
-## 10. Comandos útiles
+### 9.1 Raíz (app)
 
 | Comando | Qué hace |
 |---|---|
 | `npm install` | Instala las dependencias. |
-| `npm start` | Abre la app en el navegador (`http://localhost:4200`). |
-| `npm test` | Corre los tests. |
-| `npm run build` | Compila la app (el resultado queda en `www/`). |
-| `npx cap sync android` | Copia el build (`www/`) y los plugins al proyecto Android. Correrlo después de cada `npm run build`. |
-| `npx cap open android` | Abre el proyecto en Android Studio para instalar la app en el celular. |
+| `npm start` | `ng serve`: app en `http://localhost:4200` (configuración `development`). |
+| `npm run build` | Build de producción en `www/` (usa `environment.prod.ts`). |
+| `npm run watch` | Build de desarrollo en modo watch, en `www/`. |
+| `npm test` | `ng test` (modo interactivo). |
+| `npx ng test --watch=false` | Ejecuta las pruebas una vez y termina. **71 pruebas** en 8 archivos `*.spec.ts`. |
+| `npm run lint` | `ng lint` sobre `src/**/*.ts` y `src/**/*.html` (configuración en `eslint.config.js`). |
+| `npx cap sync android` | Copia `www/` y los plugins al proyecto Android. Hay que repetirlo después de cada build. |
+| `npx cap open android` | Abre el proyecto en Android Studio. |
 
-> No hace falta la CLI global de Ionic (`ionic ...`): `npm start` y `npm run build` hacen lo mismo
-> que `ionic serve` e `ionic build`. Si se quiere, se instala con `npm install -g @ionic/cli`.
+### 9.2 `server/` (API)
 
----
-
-## 11. Posibles preguntas de evaluación
-
-- **¿Qué es un servicio?** → Una clase que guarda datos o lógica para compartirlos entre páginas.
-- **¿Qué es una interface?** → Define la forma que debe tener un objeto.
-- **¿Qué hace `[(ngModel)]`?** → Conecta un input con una variable en ambos sentidos.
-- **¿Para qué es `track` en `@for`?** → Para que Angular identifique cada elemento y actualice la lista de forma eficiente.
-- **¿Qué es lazy loading?** → Cargar una página solo cuando el usuario entra a ella.
-- **¿Por qué no se pierden las tareas al recargar?** → Porque se guardan en `localStorage` mediante un `effect`, y el servicio las vuelve a leer al iniciar.
-- **¿Qué es un `effect`?** → Una función que se ejecuta de nuevo cada vez que cambia un `signal` que usa. Aquí se usa para guardar automáticamente.
-- **¿`localStorage` es una base de datos?** → No. Guarda texto (JSON) solo en ese navegador; no se comparte entre dispositivos ni usuarios.
-- **¿Qué es un `signal`?** → Un valor reactivo: cuando cambia, Angular actualiza la pantalla automáticamente.
-- **¿Qué diferencia hay entre `ngModel` y formularios reactivos?** → `ngModel` (tareas) es más simple y se define en el HTML; los formularios reactivos (usuarios) se definen en el TypeScript con `FormBuilder` y permiten validaciones como `Validators.required` o `Validators.email`.
-- **¿Qué es `ion-avatar`?** → El componente circular de Ionic para fotos de perfil.
-- **¿Por qué `watchPosition` y no `getCurrentPosition`?** → Porque la primera lectura suele ser imprecisa (Wi-Fi/antenas); escuchando varias se puede elegir la de menor error.
-- **¿Qué es `coords.accuracy`?** → El radio de error en metros: la posición real está dentro de ese círculo. Ej: `± 1.277 km` significa que el navegador solo sabe que estás en Chile (ubicación por IP).
-- **¿Cómo se valida un correo repetido?** → Con un **validador propio** (`emailNoRepetido`) que le pregunta al `UserService` si el correo ya existe y devuelve el error `duplicado`.
-- **¿Por qué la foto usa `signal`?** → Porque sin `zone.js` Angular no detecta cambios hechos después de un `await`; el `signal` le avisa que debe redibujar.
-- **¿Para qué sirve `@ionic/pwa-elements`?** → Da el visor de cámara para el navegador; sin él, Capacitor en web solo puede abrir el selector de archivos.
-- **¿Qué es Capacitor?** → La herramienta que convierte la app web en app nativa y da acceso a la cámara, GPS, etc. mediante plugins.
+| Comando | Qué hace |
+|---|---|
+| `npm install` | Instala las dependencias. |
+| `npm start` | `node src/index.js`. |
+| `npm run dev` | Igual, con recarga automática (`node --watch`). |
+| `npm test` | `vitest run`. **29 pruebas** en `test/api.test.js`, con MongoDB en memoria. |
 
 ---
 
-## 12. Cosas que se podrían mejorar
+## 10. Limitaciones conocidas y lo no verificado
 
-1. Guardar las fotos en un almacenamiento de archivos en vez de dentro del documento de la tarea.
-2. Almacenamiento seguro nativo para el token y revocación de sesiones.
-3. Usar la foto tomada con la cámara como foto de perfil en el `ion-avatar` del usuario.
-4. Compartir tareas entre usuarios (si aparecen relaciones más complejas, evaluar PostgreSQL).
-
-## 13. Gestión de usuarios
-
-Desde el botón **Usuarios** de la pantalla de tareas se accede a `/users`.
-Esta pantalla permite agregar usuarios con nombre y correo, consultar la lista
-con su cantidad y eliminar usuarios (antes de borrar, la app pide confirmación,
-igual que con las tareas). El nombre requiere al menos dos caracteres
-sin contar espacios al inicio y al final, y el correo debe tener un formato válido.
-
-**Validaciones del formulario de usuarios:**
-
-| Campo | Regla | Validador |
-|---|---|---|
-| Nombre | Obligatorio | `Validators.required` |
-| Nombre | Entre 2 y 50 caracteres (después del `trim()`) | `Validators.minLength(2)`, `Validators.maxLength(50)` |
-| Correo | Obligatorio | `Validators.required` |
-| Correo | Formato válido **con dominio** (`ana@correo.cl` sí, `ana@correo` no) | `Validators.email` + `Validators.pattern(...)` |
-| Correo | Máximo 100 caracteres | `Validators.maxLength(100)` |
-| Correo | No repetido (sin importar mayúsculas) | Validador propio `emailNoRepetido`, que usa `UserService.existsEmail()` |
-
-Cada error muestra su propio mensaje en rojo debajo del campo.
-El botón **Mis tareas** permite regresar a `/home`.
-
-Cada usuario se muestra con un **avatar redondo** (`ion-avatar`) con sus iniciales.
-
-La página está en `src/app/users/` y utiliza formularios reactivos.
-`src/app/services/user.service.ts` administra los usuarios (en un `signal`, igual que las tareas) usando el modelo
-`User` de `src/app/models/user.ts`. Los datos se guardan en `localStorage` (clave `users`), así que se conservan
-al navegar entre pantallas y al recargar la aplicación. El `id` del siguiente usuario
-continúa desde el mayor id guardado, para que no se repitan después de recargar.
-Esta funcionalidad administra una lista de usuarios; no implementa autenticación
-ni asignación de tareas a usuarios.
+- **GPS + cámara en paralelo y cancelación nativa**: solo están probados con tests unitarios (con GPS y cámara simulados). **No se han probado en un dispositivo Android real.**
+- **Detección de cancelación de la cámara**: depende de que el plugin de cámara lance un error con la palabra "cancel" en el mensaje. Si una versión del plugin usa otro texto, cancelar mostraría un mensaje de error.
+- **Sin revocación de sesiones**: el JWT dura 1 hora y no se puede invalidar antes. El borrado de una cuenta sí corta el acceso de inmediato, porque el middleware consulta la BD.
+- **Token sin cifrar** en `@capacitor/preferences`.
+- **Fotos dentro del documento de la tarea** (data URL en MongoDB). Cada foto pesa hasta ~2 MB en base64 y un documento de MongoDB admite como máximo 16 MB. Para muchas fotos, conviene un almacenamiento de archivos.
+- **Secreto JWT sin validación al arrancar**: `index.js` no comprueba `JWT_SECRET`. Si falta o es inválido, la API arranca igual; el error aparece en el primer login o registro (500) y, en rutas privadas, como 401.
+- **Admin demo existente**: si cambias `ADMIN_DEMO_PASSWORD` después de crear el admin, no se actualiza (sección 4.2).
+- **CORS vacío**: si `CORS_ORIGIN` no se define, la API no permite ningún origen (`cors({ origin: [] })`), y el navegador bloquea las peticiones.
+- **Sin recuperación de contraseña, ni cambio de contraseña o de nombre**: no hay endpoints para eso.
+- **Sin despliegue**: la API no está desplegada. `environment.prod.ts` contiene un placeholder.
+- **Cifras de pruebas**: los conteos (71 y 29) se obtuvieron contando las pruebas en el código, no ejecutándolas. Confirma con `npx ng test --watch=false` y `npm test` en `server/`.
+- **Versión de Node**: no está declarada en `package.json`.
 
 ---
 
-## 14. Persistencia de datos y base de datos pendiente
+## 11. Estructura de carpetas
 
-**Lo que hay:** las tareas (clave `tasks`) y los usuarios (clave `users`) se guardan en
-el `localStorage` del navegador como JSON. Las funciones `loadFromStorage` y `saveToStorage`
-están en `services/task.service.ts` y las usan ambos servicios. Si `localStorage` no está
-disponible o el JSON está dañado, la app parte con la lista vacía y sigue funcionando en memoria.
+```
+server/
+├── src/
+│   ├── index.js          arranque (MongoDB, seed, Express)
+│   ├── app.js            rutas, CORS, rate limit, errores
+│   ├── auth.js           JWT y middleware auth / soloAdmin
+│   ├── validation.js     reglas de validación
+│   ├── models.js         esquemas Mongoose (users, tasks)
+│   └── seed.js           admin de demostración
+├── test/api.test.js
+├── .env.example          plantilla de variables (no subir .env)
+└── package.json
+src/
+├── main.ts               providers: HttpClient + authInterceptor, Ionic, router
+├── environments/         environment.ts (dev), environment.prod.ts (producción)
+└── app/
+    ├── app.routes.ts
+    ├── auth/             login, registro, auth.service, auth.interceptor, auth.guards, validadores, errores
+    ├── home/             pantalla de tareas (foto y ubicación)
+    ├── users/            pantalla de usuarios (admin)
+    ├── services/         task.service.ts, user.service.ts, location.service.ts
+    └── models/           task.ts, user.ts
+android/                  proyecto Android (Capacitor)
+capacitor.config.ts       appId, webDir, configuración de servidor de desarrollo
+angular.json              configuraciones build/serve/test/lint
+```
 
-**Lo que falta:** la evaluación pedía integrar una **base de datos**, y eso **no quedó
-implementado**. Con `localStorage`, los datos:
+---
 
-- viven solo en ese navegador o dispositivo,
-- no se comparten entre usuarios ni equipos,
-- se borran si se limpian los datos del navegador o de la app.
+## 12. Preguntas de evaluación
 
-**Cómo se integraría:** como toda la lógica de datos está en los servicios, solo habría
-que cambiar `TaskService` y `UserService` para que lean y escriban en la base de datos
-(por ejemplo SQLite con `@capacitor-community/sqlite` en el celular, o un backend/Firebase
-vía `HttpClient`), sin tocar las páginas. Los `signal` seguirían actualizando la pantalla igual.
+- **¿Cómo se guardan las contraseñas?** Con bcrypt (12 rondas). Nunca se guardan en texto plano, y el hash no sale en las consultas (`select: false`).
+- **¿Qué contiene el JWT y cuánto dura?** `sub` (id) y `rol`, firmado con HS256 usando `JWT_SECRET`. Expira en 1 hora.
+- **¿Por qué el middleware consulta la BD si el token ya está firmado?** Para que un usuario borrado pierda el acceso al instante y para que el rol se tome de la BD. Así un cambio de rol surte efecto sin volver a iniciar sesión.
+- **¿Puede un usuario ver o borrar las tareas de otro?** No. Las consultas filtran por el `userId` del token. Una tarea ajena responde 404.
+- **¿Puede alguien registrarse como admin enviando `rol: "admin"`?** No. El registro siempre crea `user` y el campo se ignora.
+- **¿Cuándo 401 y cuándo 403?** 401: no hay token válido o el usuario ya no existe. 403: el token es válido pero el rol no es admin.
+- **¿Por qué 409 en un correo repetido?** Es un conflicto con un recurso existente. Si dos registros llegan a la vez, el índice único de MongoDB (error 11000) también devuelve 409.
+- **¿Cómo se frena la fuerza bruta?** Con un límite de 10 intentos fallidos de login por IP cada 15 minutos. El registro tiene su propio límite.
+- **¿Por qué validar en la API si la app ya valida?** Porque cualquier cliente puede saltarse la app. La API es la única barrera real.
+- **¿Por qué `watchPosition` y no `getCurrentPosition`?** La primera lectura suele venir de Wi-Fi o de antenas, con cientos de metros de error. Escuchando varias lecturas se elige la más precisa, y se detiene al llegar a 20 m o a los 15 segundos.
+- **¿Qué pasa si el usuario cancela la cámara?** No se muestra error, la búsqueda de ubicación se descarta y la foto anterior se conserva.
+- **¿Dónde se guardan las tareas?** En la colección `tasks` de MongoDB, con un índice en `userId`.
+- **¿Cómo sobrevive la sesión al cerrar la app?** El token queda en Preferences. Al abrir la app se valida con `GET /auth/me`.
+- **¿Por qué `allowBackup="false"`?** Para que Android no copie los datos de la app, incluido el token, en las copias de seguridad del sistema.
+
+---
+
+## 13. Historial
+
+Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md). La versión 1 (tareas con `localStorage`, sin base de datos) quedó documentada allí.

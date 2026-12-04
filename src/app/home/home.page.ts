@@ -1,9 +1,9 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { addIcons} from 'ionicons';
-import { trash, createOutline, cameraOutline, locationOutline, logOutOutline } from 'ionicons/icons';
+import { trash, createOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline } from 'ionicons/icons';
 import { FotoTarea, Task } from '../models/task';
 import { Camera, CameraDirection, CameraResultType, CameraSource } from '@capacitor/camera';
 import { AuthService } from '../auth/auth.service';
@@ -38,7 +38,7 @@ export const DESCRIPCION_MAX = 200;
     IonContent, IonList, IonItem, IonLabel, 
     IonButton, IonButtons, IonInput, IonIcon, IonNote, FormsModule, RouterLink, DecimalPipe],
 })
-export class HomePage {
+export class HomePage implements OnInit {
   readonly tituloMax = TITULO_MAX;
   readonly descripcionMax = DESCRIPCION_MAX;
 
@@ -58,7 +58,12 @@ export class HomePage {
   readonly nombreUsuario = computed(() => this.auth.user()?.nombre ?? '');
 
   constructor() {
-    addIcons({ trash, createOutline, cameraOutline, locationOutline, logOutOutline });
+    addIcons({ trash, createOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline });
+  }
+
+  ngOnInit(): void {
+    // Si al abrir la app no se pudo cargar el perfil (sin red), se reintenta al entrar a las tareas.
+    if (this.auth.perfilPendiente()) void this.auth.cargarPerfil();
   }
 
   /** Último error de la API al guardar o cargar tareas. */
@@ -124,9 +129,7 @@ export class HomePage {
       this.guardando.set(false);
     }
     if (this.taskService.error()) return; // se conserva el formulario para reintentar
-    this.cancelEdit();
-    this.foto.set(undefined);
-    this.ubicacion.set(null);
+    this.cancelEdit(); // también descarta la foto y la ubicación ya guardadas
   }
 
   editTask(task: Task): void {
@@ -139,6 +142,18 @@ export class HomePage {
     this.editingTaskId = null;
     this.title = '';
     this.description = '';
+    this.quitarFoto();
+  }
+
+  /**
+   * Descarta la foto pendiente y su ubicación. También invalida la búsqueda de ubicación en curso
+   * (fotoActual cambia y se cancela el GPS), así una ubicación que llegue tarde se ignora.
+   */
+  quitarFoto(): void {
+    this.cancelarBusqueda();
+    this.foto.set(undefined);
+    this.ubicacion.set(null);
+    this.mensajeDispositivo.set('');
   }
 
   async deleteTask(id: string) {
@@ -186,12 +201,24 @@ export class HomePage {
   /** true si el error es tan grande que la ubicación es solo aproximada (ej: por IP en un PC). */
   readonly esAproximada = computed(() => (this.ubicacion()?.accuracy ?? 0) > UMBRAL_APROXIMADA);
 
-  /** Cuenta las fotos tomadas, para ignorar la ubicación de una foto anterior si llega tarde. */
+  /** Identifica la búsqueda de ubicación vigente: si cambia, los resultados de las anteriores se ignoran. */
   private fotoActual = 0;
+  private busqueda: AbortController | null = null;
+
+  /** Invalida la búsqueda en curso (si hay) y detiene el GPS. */
+  private cancelarBusqueda(): void {
+    this.fotoActual++;
+    this.busqueda?.abort();
+    this.busqueda = null;
+    this.buscandoUbicacion.set(false);
+  }
 
   async tomarFoto(): Promise<void> {
     this.mensajeDispositivo.set('');
+    const ubicacionPrevia = this.ubicacion();
 
+    // El GPS se empieza a calentar en cuanto se abre la cámara, mientras el usuario encuadra.
+    const busqueda = this.adjuntarUbicacion();
     try {
       const image = await Camera.getPhoto({
         quality: 70,
@@ -204,23 +231,33 @@ export class HomePage {
         webUseInput: false,
       });
       this.foto.set(image.dataUrl);
-    } catch {
-      this.mensajeDispositivo.set('Error al tomar foto, por favor intentalo nuevamente.');
+    } catch (e) {
+      // Sin foto nueva: se descarta la búsqueda y se conserva lo que hubiera antes.
+      this.cancelarBusqueda();
+      this.ubicacion.set(ubicacionPrevia);
+      void busqueda; // ya descartada: su resultado se ignora y no hay que esperarla
+      const mensaje = e instanceof Error ? e.message : String((e as { message?: unknown } | null)?.message ?? e);
+      if (!/cancel/i.test(mensaje)) { // cancelar la cámara no es un error
+        this.mensajeDispositivo.set('Error al tomar foto, por favor intentalo nuevamente.');
+      }
       return;
     }
 
-    await this.adjuntarUbicacion();
+    await busqueda;
   }
 
-  /** Busca la ubicación actual y la asocia a la foto recién tomada. */
+  /** Busca la ubicación actual y la asocia a la foto (en curso o recién tomada). */
   async adjuntarUbicacion(): Promise<void> {
+    this.busqueda?.abort();
+    const controlador = new AbortController();
+    this.busqueda = controlador;
     const foto = ++this.fotoActual;
     this.ubicacion.set(null);
     this.buscandoUbicacion.set(true);
 
     try {
-      const ubicacion = await this.locationService.obtenerMejorUbicacion();
-      if (foto !== this.fotoActual) return; // ya se tomó otra foto
+      const ubicacion = await this.locationService.obtenerMejorUbicacion(undefined, undefined, controlador.signal);
+      if (foto !== this.fotoActual) return; // búsqueda descartada (otra foto, cancelación o foto quitada)
       this.ubicacion.set(ubicacion);
 
       if (await this.locationService.soloUbicacionAproximada()) {

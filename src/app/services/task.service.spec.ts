@@ -40,6 +40,17 @@ describe('TaskService', () => {
     expect(service.getAll()).toEqual([]);
   });
 
+  it('clears the error signal when the session closes', async () => {
+    auth.token.set('token-1');
+    TestBed.tick();
+    http.expectOne(URL).flush({}, { status: 500, statusText: 'Server Error' });
+    await vi.waitFor(() => expect(service.error()).not.toBe(''));
+
+    auth.token.set(null);
+    TestBed.tick();
+    expect(service.error()).toBe('');
+  });
+
   it('adds a task through the API (with its photo) and keeps it in the list', async () => {
     const foto = { url: 'data:image/png;base64,AAA=', latitude: 1, longitude: 2, accuracy: 5 };
     const pendiente = service.add('Nueva', 'Desc', foto);

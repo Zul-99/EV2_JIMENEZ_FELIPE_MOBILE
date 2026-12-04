@@ -75,6 +75,52 @@ describe('LocationService', () => {
     }
   });
 
+  it('uses a recent (not stale) cache window for the low accuracy fallback', async () => {
+    vi.useFakeTimers();
+    try {
+      const resultado = service.obtenerMejorUbicacion(20, 5000);
+      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(5000);
+      await resultado;
+      const opciones = getCurrentPosition.mock.calls[0] as unknown as [{ maximumAge: number; enableHighAccuracy: boolean }];
+      expect(opciones[0].enableHighAccuracy).toBe(false);
+      expect(opciones[0].maximumAge).toBeLessThanOrEqual(30000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not use the fallback when there was at least one reading', async () => {
+    vi.useFakeTimers();
+    try {
+      const resultado = service.obtenerMejorUbicacion(20, 5000);
+      await Promise.resolve();
+      enviar(posicion(1, 1, 500));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await resultado).toEqual({ latitude: 1, longitude: 1, accuracy: 500 });
+      expect(getCurrentPosition).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('can be cancelled: stops the watch, rejects with AbortError and skips the fallback', async () => {
+    const control = new AbortController();
+    const resultado = service.obtenerMejorUbicacion(20, 5000, control.signal);
+    await Promise.resolve();
+    control.abort();
+    await expect(resultado).rejects.toMatchObject({ name: 'AbortError' });
+    expect(clearWatch).toHaveBeenCalledWith({ id: 'watch-1' });
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+  });
+
+  it('rejects right away if the signal is already aborted, without starting the watch', async () => {
+    const control = new AbortController();
+    control.abort();
+    await expect(service.obtenerMejorUbicacion(20, 5000, control.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(clearWatch).not.toHaveBeenCalled();
+  });
+
   it('fails right away when permission is denied', async () => {
     const resultado = service.obtenerMejorUbicacion(20, 5000);
     await Promise.resolve();

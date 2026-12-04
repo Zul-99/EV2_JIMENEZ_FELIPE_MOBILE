@@ -95,6 +95,48 @@ describe('AuthService', () => {
     expect((await Preferences.get({ key: 'token' })).value).toBeNull();
   });
 
+  it('closes the session when /auth/me answers 401 while restoring', async () => {
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const vigente = jwtFalso({ sub: 'u1', rol: 'user', exp: enUnaHora() });
+    await Preferences.set({ key: 'token', value: vigente });
+    const restaurando = auth.restore();
+    await vi.waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`)
+      .flush({ error: 'x' }, { status: 401, statusText: 'Unauthorized' }));
+    await restaurando;
+    await vi.waitFor(() => expect(navegar).toHaveBeenCalled());
+    expect(auth.isLoggedIn()).toBe(false);
+    expect(auth.perfilPendiente()).toBe(false);
+    expect((await Preferences.get({ key: 'token' })).value).toBeNull();
+  });
+
+  it('keeps the session as "profile pending" when /auth/me fails by network or 5xx, and retries later', async () => {
+    const vigente = jwtFalso({ sub: 'u1', rol: 'user', exp: enUnaHora() });
+    await Preferences.set({ key: 'token', value: vigente });
+    const restaurando = auth.restore();
+    await vi.waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`)
+      .flush({}, { status: 503, statusText: 'Service Unavailable' }));
+    await restaurando;
+    expect(auth.isLoggedIn()).toBe(true);
+    expect(auth.user()).toBeNull();
+    expect(auth.perfilPendiente()).toBe(true);
+
+    const reintento = auth.cargarPerfil();
+    await vi.waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`).flush(usuario));
+    await reintento;
+    expect(auth.user()?.email).toBe('ana@correo.cl');
+    expect(auth.perfilPendiente()).toBe(false);
+  });
+
+  it('does not add the Bearer header to URLs that merely start with the API url', () => {
+    auth.token.set('abc');
+    const cliente = TestBed.inject(HttpClient);
+    const parecida = `${environment.apiUrl}.evil.com/tasks`;
+    cliente.get(parecida).subscribe();
+    expect(http.expectOne(parecida).request.headers.has('Authorization')).toBe(false);
+    cliente.get(environment.apiUrl).subscribe();
+    expect(http.expectOne(environment.apiUrl).request.headers.get('Authorization')).toBe('Bearer abc');
+  });
+
   it('adds the Bearer header only to API requests', () => {
     auth.token.set('abc');
     const cliente = TestBed.inject(HttpClient);

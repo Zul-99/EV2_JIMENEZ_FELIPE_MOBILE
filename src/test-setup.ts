@@ -15,7 +15,8 @@ if (!window.matchMedia) {
     }) as MediaQueryList;
 }
 
-// Se limpia el almacenamiento antes de cada test para que los datos de un test no aparezcan en el siguiente.
+// Se limpia el almacenamiento antes de cada test. Se mantiene: Preferences (el token de sesión) usa
+// localStorage en el navegador/jsdom, y un token de un test no debe aparecer en el siguiente.
 beforeEach(() => {
   localStorage.clear();
 });

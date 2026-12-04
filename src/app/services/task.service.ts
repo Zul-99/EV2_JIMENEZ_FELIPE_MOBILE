@@ -28,7 +28,10 @@ export class TaskService {
       const token = this.auth.token();
       untracked(() => {
         if (token) void this.load();
-        else this.tasks.set([]);
+        else {
+          this.tasks.set([]);
+          this.error.set('');
+        }
       });
     });
   }

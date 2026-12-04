@@ -13,12 +13,16 @@ export interface Ubicacion {
 export const PRECISION_DESEADA = 20;
 /** Tiempo máximo (ms) que se espera a que el GPS mejore su precisión. */
 export const TIEMPO_MAXIMO = 15000;
+/** Antigüedad máxima (ms) de la lectura de respaldo de baja precisión: nada viejo, solo una lectura reciente. */
+export const RESPALDO_MAX_EDAD = 20000;
 
 /** true si el error es "permiso denegado" (código 1 en la API del navegador). */
 function esPermisoDenegado(err: unknown): boolean {
   const e = err as { code?: unknown; message?: unknown } | null;
   return e?.code === 1 || /denied|denegad/i.test(String(e?.message ?? ''));
 }
+
+const abortError = () => new DOMException('Búsqueda de ubicación cancelada', 'AbortError');
 
 /** Funciones del plugin de geolocalización que usa la app. */
 export type GeolocationApi = Pick<
@@ -54,16 +58,23 @@ export class LocationService {
    * Los errores de "tiempo agotado" o "posición no disponible" NO cortan la búsqueda (en un PC
    * sin GPS son normales al pedir alta precisión); solo "permiso denegado" la corta.
    * Si al final no llegó ninguna lectura, se intenta una vez con baja precisión (Wi-Fi/IP).
+   *
+   * Con `cancelacion` se puede abortar la búsqueda (p. ej. el usuario cancela la cámara): se detiene
+   * el watch y la promesa se rechaza con un AbortError, sin usar el respaldo.
    */
   async obtenerMejorUbicacion(
     precisionDeseada = PRECISION_DESEADA,
     tiempoMaximo = TIEMPO_MAXIMO,
+    cancelacion?: AbortSignal,
   ): Promise<Ubicacion> {
+    if (cancelacion?.aborted) throw abortError();
     // `as` evita que TypeScript asuma que sigue siendo null (se asigna dentro del callback).
     let mejor = null as Position | null;
     let error: unknown = null;
     let terminar!: () => void;
     const terminado = new Promise<void>(resolve => (terminar = resolve));
+
+    cancelacion?.addEventListener('abort', () => terminar(), { once: true });
 
     const watchId = await this.geolocation.watchPosition(
       { enableHighAccuracy: true, timeout: tiempoMaximo, maximumAge: 0 },
@@ -86,6 +97,7 @@ export class LocationService {
     await terminado;
     clearTimeout(timer);
     await this.geolocation.clearWatch({ id: watchId });
+    if (cancelacion?.aborted) throw abortError();
 
     if (!mejor) {
       if (esPermisoDenegado(error)) throw error;
@@ -93,7 +105,7 @@ export class LocationService {
       mejor = await this.geolocation.getCurrentPosition({
         enableHighAccuracy: false,
         timeout: 10000,
-        maximumAge: 60000,
+        maximumAge: RESPALDO_MAX_EDAD,
       });
     }
     return {

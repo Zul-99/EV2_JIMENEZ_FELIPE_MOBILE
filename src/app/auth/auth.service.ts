@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Preferences } from '@capacitor/preferences';
 import { Observable, firstValueFrom } from 'rxjs';
@@ -41,6 +41,11 @@ export class AuthService {
   readonly rol = computed(() => leerRol(this.token()));
   readonly isLoggedIn = computed(() => !!this.token());
   readonly isAdmin = computed(() => this.rol() === 'admin');
+  /**
+   * true si hay token pero no se pudo cargar el perfil (sin red o API caída al abrir la app).
+   * La sesión sigue siendo válida (rol y pantallas salen del token); el perfil se reintenta con `cargarPerfil()`.
+   */
+  readonly perfilPendiente = signal(false);
 
   /** Al abrir la app: recupera el token guardado (si sigue vigente) y los datos del usuario. */
   async restore(): Promise<void> {
@@ -55,10 +60,24 @@ export class AuthService {
       return;
     }
     this.token.set(guardado);
+    await this.cargarPerfil();
+  }
+
+  /**
+   * Pide los datos del usuario a /auth/me.
+   * - 401 (token rechazado, usuario borrado): se cierra la sesión.
+   * - Red caída o 5xx: se mantiene la sesión con `perfilPendiente` en true para poder reintentar.
+   */
+  async cargarPerfil(): Promise<void> {
     try {
       this.user.set(await firstValueFrom(this.http.get<User>(`${environment.apiUrl}/auth/me`)));
-    } catch {
-      // Si la API no responde, se mantiene la sesión; un 401 cierra la sesión desde el interceptor.
+      this.perfilPendiente.set(false);
+    } catch (e) {
+      if (e instanceof HttpErrorResponse && e.status === 401) {
+        await this.logout();
+      } else {
+        this.perfilPendiente.set(true);
+      }
     }
   }
 
@@ -74,6 +93,7 @@ export class AuthService {
   async logout(): Promise<void> {
     this.token.set(null);
     this.user.set(null);
+    this.perfilPendiente.set(false);
     try {
       await Preferences.remove({ key: TOKEN_KEY });
     } catch {
@@ -90,5 +110,6 @@ export class AuthService {
     }
     this.token.set(token);
     this.user.set(user);
+    this.perfilPendiente.set(false);
   }
 }
