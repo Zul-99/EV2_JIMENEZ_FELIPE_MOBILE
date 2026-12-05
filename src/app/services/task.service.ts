@@ -15,6 +15,12 @@ export const INTERVALO_SYNC = 30_000;
 /** Margen (ms) que se resta al cursor de `?since` para no perder cambios con la misma marca de tiempo. */
 const SOLAPE_CURSOR = 1000;
 
+/** Respuesta de POST /tasks/import. */
+export interface ResultadoImportacion {
+  importadas: number;
+  omitidas: number;
+}
+
 /** Datos opcionales al crear una tarea. */
 export interface NuevaTareaExtra {
   ubicacion?: UbicacionTarea | null;
@@ -180,6 +186,19 @@ export class TaskService {
     }
     this.encolar({ opId: nuevoClientId(), tipo: 'borrar', id, clientId });
     await this.sincronizar();
+  }
+
+  /**
+   * Pide a la API que importe tareas de JSONPlaceholder y después sincroniza para traerlas.
+   * Requiere red: no pasa por la cola sin conexión. Lanza el HttpErrorResponse (502, 429, red...) para que
+   * quien llama muestre el mensaje; la sincronización posterior no se ejecuta si la importación falla.
+   */
+  async importar(limite: number): Promise<ResultadoImportacion> {
+    if (!this.conexion.enLinea()) throw new Error('Importar tareas requiere conexión.');
+    const generacion = this.generacion;
+    const r = await firstValueFrom(this.http.post<ResultadoImportacion>(`${URL}/import`, { limite }));
+    if (generacion === this.generacion) await this.sincronizar();
+    return { importadas: r.importadas, omitidas: r.omitidas };
   }
 
   /** Sube la cola y trae los cambios. Una sola ejecución a la vez: las llamadas durante una piden otra pasada. */

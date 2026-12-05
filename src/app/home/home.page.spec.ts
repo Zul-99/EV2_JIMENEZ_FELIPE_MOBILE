@@ -1,7 +1,8 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { AlertController } from '@ionic/angular';
+import { AlertController, LoadingController, ToastController } from '@ionic/angular';
 import { Camera } from '@capacitor/camera';
 import { HomePage, UBICACION_TAREA_MAX_EDAD, formatearPrecision } from './home.page';
 import { AuthService } from '../auth/auth.service';
@@ -31,6 +32,7 @@ class TaskServiceFalso {
   }
   async update(task: Task) { this.lista.update(l => l.map(t => (t.id === task.id ? { ...task } : t))); }
   async remove(id: string) { this.lista.update(l => l.filter(t => t.id !== id)); }
+  importar = jest.fn(async (_limite: number) => ({ importadas: 0, omitidas: 0 }));
 }
 
 describe('HomePage', () => {
@@ -39,6 +41,9 @@ describe('HomePage', () => {
   let service: TaskServiceFalso;
   let auth: AuthService;
   let confirmDelete: () => Promise<void>;
+  let alertaImportar: { opciones?: { inputs: Array<{ value: number }> }; resultado: { role: string; data?: { values?: number } } };
+  const toastCreate = jest.fn(async (_o: { message: string; color: string }) => ({ present: async () => undefined }));
+  const cargando = { present: jest.fn(async () => undefined), dismiss: jest.fn(async () => true) };
   let enLinea: ReturnType<typeof signal<boolean>>;
   let ubicacionFalsa: (cancelacion?: AbortSignal) => Promise<Ubicacion>;
 
@@ -46,6 +51,8 @@ describe('HomePage', () => {
     // Por defecto el GPS responde enseguida (cada prueba puede cambiarlo).
     ubicacionFalsa = async () => ({ latitude: -33.4, longitude: -70.6, accuracy: 10 });
     enLinea = signal(true);
+    alertaImportar = { resultado: { role: 'confirm', data: { values: 10 } } };
+    toastCreate.mockClear();
     await TestBed.configureTestingModule({
       imports: [HomePage],
       providers: [provideRouter([]), { provide: TaskService, useClass: TaskServiceFalso },
@@ -58,12 +65,17 @@ describe('HomePage', () => {
       }, {
         provide: AlertController,
         useValue: {
-          create: async (options: { buttons: Array<{ role: string; handler?: () => Promise<void> }> }) => {
+          create: async (options: { inputs?: Array<{ value: number }>; buttons: Array<{ role: string; handler?: () => Promise<void> }> }) => {
+            if (options.inputs) {
+              alertaImportar.opciones = { inputs: options.inputs };
+              return { present: async () => undefined, onDidDismiss: async () => alertaImportar.resultado };
+            }
             confirmDelete = options.buttons.find(button => button.role === 'destructive')!.handler!;
             return { present: async () => undefined };
           },
         },
-      }],
+      }, { provide: ToastController, useValue: { create: toastCreate } },
+      { provide: LoadingController, useValue: { create: async () => cargando } }],
     }).compileComponents();
     fixture = TestBed.createComponent(HomePage);
     component = fixture.componentInstance;
@@ -555,6 +567,70 @@ describe('HomePage', () => {
       expect(el.querySelector('.task-ubicacion a')!.textContent).toContain('-33.45000');
       expect(el.querySelector('.task-clima-texto')!.textContent).toBe('-2 °C · Nieve');
       expect(el.querySelector('.task-clima ion-icon')!.getAttribute('name')).toBe('snow-outline');
+    });
+  });
+  describe('importar tareas', () => {
+    const boton = () => fixture.nativeElement.querySelector('.import-button') as HTMLElement & { disabled: boolean };
+
+    it('ofrece 5, 10 y 20, muestra el cargando y avisa con las cifras', async () => {
+      service.importar.mockResolvedValue({ importadas: 8, omitidas: 2 });
+      await component.importarTareas();
+      expect(alertaImportar.opciones!.inputs.map(i => i.value)).toEqual([5, 10, 20]);
+      expect(service.importar).toHaveBeenCalledWith(10);
+      expect(cargando.present).toHaveBeenCalled();
+      expect(cargando.dismiss).toHaveBeenCalled();
+      expect(toastCreate).toHaveBeenCalledWith(expect.objectContaining({
+        message: 'Se importaron 8 tareas (2 ya existían)', color: 'success' }));
+      expect(component.importando()).toBe(false);
+    });
+
+    it('si se cancela el selector no importa nada', async () => {
+      alertaImportar.resultado = { role: 'cancel' };
+      await component.importarTareas();
+      expect(service.importar).not.toHaveBeenCalled();
+      expect(toastCreate).not.toHaveBeenCalled();
+    });
+
+    it('con el botón deshabilitado sin conexión y con el texto que lo explica', async () => {
+      enLinea.set(false);
+      fixture.detectChanges();
+      expect(boton().hasAttribute('disabled') || boton().disabled).toBe(true);
+      expect(fixture.nativeElement.textContent).toContain('Necesitas conexión para importar');
+      await component.importarTareas();
+      expect(service.importar).not.toHaveBeenCalled();
+      enLinea.set(true);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).not.toContain('Necesitas conexión para importar');
+    });
+
+    it.each([
+      [502, 'No se pudo obtener las tareas del servicio externo. Inténtalo más tarde.'],
+      [429, 'Demasiadas importaciones. Prueba de nuevo en unos minutos.'],
+    ])('muestra el mensaje del error %i en un toast de error', async (status, error) => {
+      service.importar.mockRejectedValue(new HttpErrorResponse({ status, error: { error } }));
+      await component.importarTareas();
+      expect(toastCreate).toHaveBeenCalledWith(expect.objectContaining({ message: error, color: 'danger' }));
+      expect(cargando.dismiss).toHaveBeenCalled();
+    });
+
+    it('un fallo de red da un mensaje claro en español', async () => {
+      service.importar.mockRejectedValue(new HttpErrorResponse({ status: 0 }));
+      await component.importarTareas();
+      expect(toastCreate).toHaveBeenCalledWith(expect.objectContaining({
+        message: 'No se pudo conectar con el servidor. Revisa tu conexión.' }));
+    });
+
+    it('muestra la etiqueta JSONPlaceholder solo en las tareas importadas', async () => {
+      service.lista.set([
+        { id: '1', title: 'De la app', description: '', origen: 'app' },
+        { id: '2', title: 'Importada', description: '', origen: 'jsonplaceholder' },
+      ]);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const etiquetas = fixture.nativeElement.querySelectorAll('.task-origen');
+      expect(etiquetas).toHaveLength(1);
+      expect(etiquetas[0].textContent).toBe('JSONPlaceholder');
+      expect(etiquetas[0].closest('ion-item').textContent).toContain('Importada');
     });
   });
 });

@@ -37,6 +37,8 @@ const taskSchema = new Schema({
   // UUID generado en la app para la sincronización sin conexión (idempotencia por usuario).
   clientId: { type: String, maxlength: CLIENT_ID_MAX },
   origen: { type: String, enum: ORIGENES, default: 'app' },
+  // Id en la API de origen ("jsonplaceholder:<id>") de las tareas importadas: evita importarlas dos veces.
+  externalId: { type: String, maxlength: CLIENT_ID_MAX },
   // Borrado lógico: la tarea queda como "tumba" para que los demás dispositivos sepan que debe desaparecer
   // (GET /tasks?since=... la incluye). Los listados normales la excluyen.
   deletedAt: { type: Date, default: null },
@@ -48,6 +50,9 @@ const taskSchema = new Schema({
 
 // Único por usuario, pero solo cuando clientId existe (las tareas antiguas no lo tienen).
 taskSchema.index({ userId: 1, clientId: 1 }, { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } });
+
+// Idempotencia de la importación: único por usuario, solo cuando externalId existe. Incluye las tareas borradas (tumbas).
+taskSchema.index({ userId: 1, externalId: 1 }, { unique: true, partialFilterExpression: { externalId: { $type: 'string' } } });
 
 export const User = mongoose.models.User ?? mongoose.model('User', userSchema);
 export const Task = mongoose.models.Task ?? mongoose.model('Task', taskSchema);

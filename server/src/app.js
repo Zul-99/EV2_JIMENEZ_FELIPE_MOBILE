@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { auth, firmarToken, soloAdmin } from './auth.js';
 import { crearEnriquecedor } from './enriquecer.js';
+import { ErrorExterno, IMPORT_TIMEOUT_MS, leerTodos, mapearTodos, validarImportacion } from './importar.js';
 import { Task, User, publicTask, publicTombstone, publicUser } from './models.js';
 import { errorRegistro, normalizarEmail, validarTarea } from './validation.js';
 
@@ -19,8 +20,9 @@ export function parseTrustProxy(valor) {
   return valor.trim();
 }
 
-export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMaxIntentos = 10, trustProxy = false,
-  enriquecer = crearEnriquecedor({ habilitado: process.env.ENRIQUECER !== 'false' }) } = {}) {
+export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMaxIntentos = 10, importMaxIntentos = 5, trustProxy = false,
+  enriquecer = crearEnriquecedor({ habilitado: process.env.ENRIQUECER !== 'false' }),
+  fetchImportar = fetch, importTimeoutMs = IMPORT_TIMEOUT_MS } = {}) {
   const app = express();
   app.set('trust proxy', typeof trustProxy === 'string' ? parseTrustProxy(trustProxy) : trustProxy);
   app.disable('x-powered-by');
@@ -39,6 +41,11 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
   // En login solo cuentan los intentos fallidos: entrar bien repetidamente no consume cupo.
   const limitarLogin = limitador(loginMaxIntentos, { skipSuccessfulRequests: true });
   const limitarRegistro = limitador(registroMaxIntentos);
+  // Importar sale a internet: se limita por usuario (el token), no por IP. Va después de auth.
+  const limitarImportacion = limitador(importMaxIntentos, {
+    keyGenerator: (req) => `importar:${req.user.sub}`,
+    message: { error: 'Demasiadas importaciones. Prueba de nuevo en unos minutos.' },
+  });
 
   app.get('/health', (_req, res) => res.json({ ok: true }));
 
@@ -114,6 +121,38 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
       throw err;
     }
     res.status(201).json(publicTask(task));
+  });
+
+  // Importa tareas de JSONPlaceholder para el usuario del token. Idempotente: el índice único {userId, externalId}
+  // hace que repetir la importación no duplique nada. Una tarea importada que el usuario borró NO se reimporta
+  // (la tumba conserva el externalId): borrar es una decisión del usuario y no debe deshacerse sola.
+  // Se declara antes de /tasks/:id (no choca: es POST) y no pasa por enriquecer (no tiene ubicación).
+  app.post('/tasks/import', auth, limitarImportacion, async (req, res) => {
+    const { error, userId, limite } = validarImportacion(req.body, req.query);
+    if (error) return res.status(400).json({ error });
+    let todos;
+    try {
+      todos = await leerTodos(userId, { fetchFn: fetchImportar, timeoutMs: importTimeoutMs });
+    } catch (err) {
+      if (!(err instanceof ErrorExterno)) throw err;
+      console.warn(`[importar] API externa no disponible: ${err.message}`);
+      return res.status(502).json({ error: 'No se pudo obtener las tareas del servicio externo. Inténtalo más tarde.' });
+    }
+    const candidatas = mapearTodos(todos, limite);
+    const existentes = new Set((await Task.find(
+      { userId: req.user.sub, externalId: { $in: candidatas.map((c) => c.externalId) } }, 'externalId')).map((t) => t.externalId));
+    const tareas = [];
+    let omitidas = 0;
+    for (const datos of candidatas) {
+      if (existentes.has(datos.externalId)) { omitidas++; continue; }
+      try {
+        tareas.push(publicTask(await Task.create({ ...datos, userId: req.user.sub })));
+      } catch (err) {
+        if (err?.code !== 11000) throw err; // importación simultánea: la otra ya la creó
+        omitidas++;
+      }
+    }
+    res.status(201).json({ importadas: tareas.length, omitidas, tareas });
   });
 
   app.put('/tasks/:id', auth, async (req, res) => {

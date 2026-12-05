@@ -115,3 +115,21 @@ ion-header ion-toolbar {
   display: block;
   margin-bottom: 12px;
 }
+
+// Importación desde JSONPlaceholder (barra del botón y etiqueta de origen en cada tarea importada).
+.import-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.task-origen {
+  margin-inline-start: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  border: 1px solid var(--ion-color-secondary);
+  color: var(--ion-color-secondary);
+}

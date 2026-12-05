@@ -3,16 +3,17 @@ import { Router, RouterLink } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { addIcons} from 'ionicons';
-import { trash, createOutline, cloudUploadOutline, imageOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline,
+import { trash, createOutline, cloudUploadOutline, imageOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline, cloudDownloadOutline,
   sunnyOutline, partlySunnyOutline, cloudyOutline, cloudOutline, rainyOutline, snowOutline, thunderstormOutline } from 'ionicons/icons';
 import { ClimaTarea, FotoTarea, PRIORIDADES, Prioridad, Task, UbicacionTarea, iconoClima } from '../models/task';
 import { Camera, CameraDirection, CameraResultType, CameraSource } from '@capacitor/camera';
+import { mensajeDeError } from '../auth/auth.errors';
 import { AuthService } from '../auth/auth.service';
 import { TaskService, nuevoClientId } from '../services/task.service';
 import { LocationService, Ubicacion } from '../services/location.service';
 import { ConnectivityService } from '../services/connectivity.service';
 import { IonHeader, IonToolbar, IonTitle, IonContent, IonList, 
-IonItem, IonLabel, IonBadge, IonButton, IonButtons, IonInput, IonIcon, IonNote, IonSelect, IonSelectOption, IonToggle, AlertController
+IonItem, IonLabel, IonBadge, IonButton, IonButtons, IonInput, IonIcon, IonNote, IonSelect, IonSelectOption, IonToggle, AlertController, LoadingController, ToastController
  } from '@ionic/angular';
 
 /** Sobre este error (en metros) la ubicación se marca como "aproximada" en el pie de foto. */
@@ -29,6 +30,8 @@ export function formatearPrecision(metros: number): string {
   return `± ${formatoCL(km < 10 ? 1 : 0).format(km)} km`;
 }
 
+/** Opciones del selector de importación. */
+export const CANTIDADES_IMPORTAR = [5, 10, 20];
 export const TITULO_MAX = 60;
 export const DESCRIPCION_MAX = 200;
 /** Espera máxima (ms) a la ubicación de la tarea al pulsar "Agregar", si el GPS aún no responde. */
@@ -54,6 +57,8 @@ export class HomePage implements OnInit, OnDestroy {
   private taskService = inject(TaskService);
   private locationService = inject(LocationService);
   private alertController = inject(AlertController);
+  private loadingController = inject(LoadingController);
+  private toastController = inject(ToastController);
   private auth = inject(AuthService);
   readonly enLinea = inject(ConnectivityService).enLinea;
   private router = inject(Router);
@@ -77,7 +82,7 @@ export class HomePage implements OnInit, OnDestroy {
   readonly nombreUsuario = computed(() => this.auth.user()?.nombre ?? '');
 
   constructor() {
-    addIcons({ trash, createOutline, cloudUploadOutline, imageOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline,
+    addIcons({ trash, createOutline, cloudUploadOutline, imageOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline, cloudDownloadOutline,
       sunnyOutline, partlySunnyOutline, cloudyOutline, cloudOutline, rainyOutline, snowOutline, thunderstormOutline });
   }
 
@@ -163,6 +168,50 @@ export class HomePage implements OnInit, OnDestroy {
   /** true si la tarea tiene cambios que todavía no se suben a la API. */
   esPendiente(task: Task): boolean {
     return this.taskService.esPendiente(task);
+  }
+
+  /** true mientras se importan tareas de la API externa. */
+  readonly importando = signal(false);
+
+  /** Pregunta cuántas tareas importar (5/10/20) y las importa; al terminar avisa con un toast. */
+  async importarTareas(): Promise<void> {
+    if (!this.enLinea() || this.importando()) return;
+    const alerta = await this.alertController.create({
+      header: 'Importar tareas',
+      message: 'Se traerán tareas de ejemplo desde JSONPlaceholder. ¿Cuántas?',
+      inputs: CANTIDADES_IMPORTAR.map(n => ({ type: 'radio' as const, label: `${n} tareas`, value: n, checked: n === 10 })),
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        { text: 'Importar', role: 'confirm' },
+      ],
+    });
+    await alerta.present();
+    const { role, data } = await alerta.onDidDismiss<{ values?: number }>();
+    const limite = Number(data?.values);
+    if (role !== 'confirm' || !CANTIDADES_IMPORTAR.includes(limite)) return;
+    await this.ejecutarImportacion(limite);
+  }
+
+  private async ejecutarImportacion(limite: number): Promise<void> {
+    this.importando.set(true);
+    const cargando = await this.loadingController.create({ message: 'Importando tareas…' });
+    await cargando.present();
+    let mensaje: string;
+    let color: 'success' | 'danger' = 'success';
+    try {
+      const r = await this.taskService.importar(limite);
+      mensaje = r.importadas === 1
+        ? `Se importó 1 tarea (${r.omitidas} ya ${r.omitidas === 1 ? 'existía' : 'existían'})`
+        : `Se importaron ${r.importadas} tareas (${r.omitidas} ya ${r.omitidas === 1 ? 'existía' : 'existían'})`;
+    } catch (e) {
+      color = 'danger';
+      mensaje = mensajeDeError(e, 'No se pudo importar las tareas.');
+    } finally {
+      this.importando.set(false);
+      await cargando.dismiss();
+    }
+    const toast = await this.toastController.create({ message: mensaje, color, duration: 3500, position: 'bottom' });
+    await toast.present();
   }
 
   async cerrarSesion(): Promise<void> {

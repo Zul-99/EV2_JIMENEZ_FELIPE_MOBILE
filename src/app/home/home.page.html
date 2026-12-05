@@ -73,6 +73,15 @@
 
   <!-- Lista -->
   <h3 class="section-title">Tareas ({{ tasks.length }})</h3>
+  <div class="import-bar">
+    <ion-button fill="outline" size="small" class="import-button" (click)="importarTareas()" [disabled]="!enLinea() || importando()">
+      <ion-icon slot="start" name="cloud-download-outline" aria-hidden="true"></ion-icon>
+      Importar tareas
+    </ion-button>
+    @if (!enLinea()) {
+      <ion-note class="import-nota" role="status">Necesitas conexión para importar.</ion-note>
+    }
+  </div>
   <ion-list class="task-list" lines="none">
     @for (task of tasks; track task.id) {
       <ion-item class="task-item glass-item">
@@ -95,6 +104,9 @@
           }
           <p class="task-meta">
             <span class="task-prioridad" [attr.data-prioridad]="task.prioridad ?? 'media'">Prioridad {{ task.prioridad ?? 'media' }}</span>
+            @if (task.origen === 'jsonplaceholder') {
+              <span class="task-origen">JSONPlaceholder</span>
+            }
           </p>
           @if (tieneUbicacion(task.ubicacion)) {
             <p class="task-ubicacion">

@@ -509,6 +509,40 @@ describe('TaskService (con caché y sincronización)', () => {
     });
   });
 
+  describe('importación desde JSONPlaceholder', () => {
+    it('calls POST /tasks/import with the limit and then syncs to bring the tasks', async () => {
+      await entrarConRed([tarea('1')]);
+      const importacion = service.importar(10);
+      const post = await esperarPeticion('POST', `${URL}/import`);
+      expect(post.request.body).toEqual({ limite: 10 });
+      post.flush({ importadas: 2, omitidas: 1, tareas: [] }, { status: 201, statusText: 'Created' });
+      const importadas = [tarea('2', 'Importada', { origen: 'jsonplaceholder' }), tarea('3', 'Otra', { origen: 'jsonplaceholder' })];
+      (await esperarPeticion('GET', URL)).flush([tarea('1'), ...importadas]);
+      expect(await importacion).toEqual({ importadas: 2, omitidas: 1 });
+      expect(service.getAll().map(t => t.id)).toEqual(['1', '2', '3']);
+      expect(service.getAll()[1].origen).toBe('jsonplaceholder');
+    });
+
+    it('does not sync and propagates the error when the API answers 502 or 429', async () => {
+      await entrarConRed();
+      for (const status of [502, 429]) {
+        const importacion = service.importar(5);
+        const rechazo = importacion.catch((e: unknown) => e);
+        (await esperarPeticion('POST', `${URL}/import`)).flush({ error: 'fallo' }, { status, statusText: 'Error' });
+        expect((await rechazo) as { status: number }).toMatchObject({ status });
+        http.expectNone(r => r.method === 'GET');
+      }
+    });
+
+    it('requires a connection and never goes through the offline queue', async () => {
+      await entrarConRed();
+      red.cambiar(false);
+      await expect(service.importar(5)).rejects.toThrow(/conexión/);
+      http.expectNone(() => true);
+      expect(service.pendientes()).toBe(0);
+    });
+  });
+
   it('generates a UUID clientId', () => {
     expect(nuevoClientId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(nuevoClientId()).not.toBe(nuevoClientId());
