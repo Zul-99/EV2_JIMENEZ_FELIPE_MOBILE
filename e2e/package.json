@@ -1,0 +1,16 @@
+{
+  "name": "tareas-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pruebas E2E con Appium (UiAutomator2) + webdriverio sobre emuladores Android",
+  "scripts": {
+    "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.e2e.config.mjs --runInBand"
+  },
+  "devDependencies": {
+    "@jest/globals": "^30.5.2",
+    "jest": "^30.5.2",
+    "jest-junit": "^17.0.0",
+    "webdriverio": "^10.2.0"
+  }
+}

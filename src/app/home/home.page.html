@@ -8,7 +8,7 @@
       @if (esAdmin()) {
         <ion-button routerLink="/users">Usuarios</ion-button>
       }
-      <ion-button (click)="cerrarSesion()" aria-label="Cerrar sesión">
+      <ion-button data-testid="logout" (click)="cerrarSesion()" aria-label="Cerrar sesión">
         <ion-icon slot="start" name="log-out-outline"></ion-icon>
         Salir
       </ion-button>
@@ -32,10 +32,10 @@
   <div class="task-form glass-card">
     <ion-list lines="none">
       <ion-item>
-        <ion-input label="Título" labelPlacement="floating" fill="outline" color="primary" [(ngModel)]="title" [maxlength]="tituloMax" [counter]="true"></ion-input>
+        <ion-input data-testid="task-titulo" label="Título" labelPlacement="floating" fill="outline" color="primary" [(ngModel)]="title" [maxlength]="tituloMax" [counter]="true"></ion-input>
       </ion-item>
       <ion-item>
-        <ion-input label="Descripción" labelPlacement="floating" fill="outline" color="secondary" [(ngModel)]="description" [maxlength]="descripcionMax" [counter]="true"></ion-input>
+        <ion-input data-testid="task-descripcion" label="Descripción" labelPlacement="floating" fill="outline" color="secondary" [(ngModel)]="description" [maxlength]="descripcionMax" [counter]="true"></ion-input>
       </ion-item>
       <ion-item>
         <ion-select label="Prioridad" labelPlacement="floating" fill="outline" interface="popover"
@@ -54,7 +54,7 @@
       </ion-note>
     }
     @if (avisoUbicacionTarea()) {
-      <ion-note color="warning" class="error" role="status">{{ avisoUbicacionTarea() }}</ion-note>
+      <ion-note data-testid="aviso-ubicacion" color="warning" class="error" role="status">{{ avisoUbicacionTarea() }}</ion-note>
     }
     @if (errorTarea) {
       <ion-note color="danger" class="error">{{ errorTarea }}</ion-note>
@@ -65,7 +65,7 @@
     @if (foto()) {
       <ion-note class="error">La foto de la sección «Dispositivo» se adjuntará a esta tarea al guardarla.</ion-note>
     }
-    <ion-button class="add-button" expand="block" (click)="addTask()" [disabled]="!puedeGuardar">{{ editingTaskId === null ? 'Agregar' : 'Guardar cambios' }}</ion-button>
+    <ion-button data-testid="task-guardar" class="add-button" expand="block" (click)="addTask()" [disabled]="!puedeGuardar">{{ editingTaskId === null ? 'Agregar' : 'Guardar cambios' }}</ion-button>
     @if (editingTaskId !== null) {
       <ion-button expand="block" fill="clear" (click)="cancelEdit()">Cancelar edición</ion-button>
     }
@@ -74,7 +74,7 @@
   <!-- Lista -->
   <h3 class="section-title">Tareas ({{ tasks.length }})</h3>
   <div class="import-bar">
-    <ion-button fill="outline" size="small" class="import-button" (click)="importarTareas()" [disabled]="!enLinea() || importando()">
+    <ion-button data-testid="importar" fill="outline" size="small" class="import-button" (click)="importarTareas()" [disabled]="!enLinea() || importando()">
       <ion-icon slot="start" name="cloud-download-outline" aria-hidden="true"></ion-icon>
       Importar tareas
     </ion-button>
@@ -84,7 +84,7 @@
   </div>
   <ion-list class="task-list" lines="none">
     @for (task of tasks; track task.id) {
-      <ion-item class="task-item glass-item">
+      <ion-item class="task-item glass-item" data-testid="task-item">
         @if (task.foto) {
           <img slot="start" class="task-thumb" [src]="task.foto.url" alt="Foto de la tarea" />
         } @else if (task.tieneFoto) {
@@ -154,7 +154,7 @@
   <h3 class="section-title">Dispositivo</h3>
   <div class="device-card glass-card">
     <div class="device-buttons">
-      <ion-button fill="outline" (click)="tomarFoto()">
+      <ion-button data-testid="tomar-foto" fill="outline" (click)="tomarFoto()">
         <ion-icon slot="start" name="camera-outline"></ion-icon>
         Tomar foto
       </ion-button>
@@ -162,7 +162,7 @@
 
     @if (foto(); as fotoUrl) {
       <figure class="photo-figure">
-        <img class="device-photo" [src]="fotoUrl" alt="Foto capturada" />
+        <img data-testid="foto-capturada" class="device-photo" [src]="fotoUrl" alt="Foto capturada" />
         <ion-button class="remove-photo" size="small" fill="clear" color="danger" (click)="quitarFoto()">
           <ion-icon slot="start" name="close-circle-outline"></ion-icon>
           Quitar foto

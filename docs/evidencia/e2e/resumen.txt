@@ -1,0 +1,10 @@
+﻿
+AVD                   Android Resultado Duracion
+---                   ------- --------- --------
+Pixel_4               11      OK        01:39   
+Pixel_6               13      OK        01:50   
+Pixel_8_Pro           15      OK        01:44   
+Medium_Phone_API_37.0 17      OK        01:34   
+
+
+

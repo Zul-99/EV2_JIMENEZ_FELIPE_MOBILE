@@ -13,6 +13,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Fondo oscuro de la ventana: en WebView < 140 las barras del sistema se rellenan con este color (el
+             plugin SystemBars lo aplica al DecorView) y la hora/iconos son claros (SystemBars.style = DARK). -->
+        <item name="android:windowBackground">@color/windowBackgroundDark</item>
     </style>
 
 

@@ -1,0 +1,34 @@
+﻿Emulador: Pixel_8_Pro | Android 15 (API 35) | camara trasera: emulated | 2026-12-04T23:13:28
+npm notice run tareas-e2e@1.0.0 test:e2e
+npm notice run node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.e2e.config.mjs --runInBand
+(node:35264) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  console.log
+    [Pixel_8_Pro] dirección resuelta por el servidor: Virginia Opazo 17, Santiago
+
+      at specs/tareas.e2e.mjs:97:13
+
+  console.log
+    [Pixel_8_Pro] foto tomada vía obturador
+
+      at specs/tareas.e2e.mjs:109:13
+
+  console.log
+    [Pixel_8_Pro] diálogo nativo de permiso mostrado: true
+
+      at specs/tareas.e2e.mjs:125:13
+
+PASS specs/tareas.e2e.mjs (69.438 s)
+  E2E en Pixel_8_Pro
+    √ 1. login y logout con la cuenta demo (5451 ms)
+    √ 2. crear tarea con GPS simulado: muestra ubicación (y dirección si el servidor la resuelve) (18929 ms)
+    √ 3. captura de imagen con la cámara del emulador: aparece la miniatura (9273 ms)
+    √ 4. permiso de ubicación denegado: la tarea se guarda sin ubicación y muestra el aviso (10780 ms)
+    √ 5. sin conexión: tarea pendiente ("Sin conexión") y se sincroniza al volver la red (11905 ms)
+    √ 6. importar tareas desde JSONPlaceholder (2535 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       6 passed, 6 total
+Snapshots:   0 total
+Time:        69.479 s, estimated 71 s
+Ran all test suites.

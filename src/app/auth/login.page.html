@@ -6,13 +6,13 @@
     <form [formGroup]="form" (ngSubmit)="entrar()" class="glass-card">
       <ion-list lines="none">
         <ion-item>
-          <ion-input formControlName="email" label="Correo" labelPlacement="floating" fill="outline" type="email" autocomplete="email"></ion-input>
+          <ion-input data-testid="login-email" formControlName="email" label="Correo" labelPlacement="floating" fill="outline" type="email" autocomplete="email"></ion-input>
         </ion-item>
         @if (form.controls.email.touched && form.controls.email.invalid) {
           <ion-note color="danger" class="error">Ingresa tu correo.</ion-note>
         }
         <ion-item>
-          <ion-input formControlName="password" label="Contraseña" labelPlacement="floating" fill="outline" type="password" autocomplete="current-password"></ion-input>
+          <ion-input data-testid="login-password" formControlName="password" label="Contraseña" labelPlacement="floating" fill="outline" type="password" autocomplete="current-password"></ion-input>
         </ion-item>
         @if (form.controls.password.touched && form.controls.password.invalid) {
           <ion-note color="danger" class="error">Ingresa tu contraseña.</ion-note>
@@ -23,7 +23,7 @@
         <ion-note color="danger" class="error" role="alert">{{ error() }}</ion-note>
       }
 
-      <ion-button class="add-button" expand="block" type="submit" [disabled]="enviando()">
+      <ion-button data-testid="login-submit" class="add-button" expand="block" type="submit" [disabled]="enviando()">
         @if (enviando()) { <ion-spinner name="dots"></ion-spinner> } @else { Iniciar sesión }
       </ion-button>
       <ion-button expand="block" fill="outline" routerLink="/register">Crear usuario</ion-button>

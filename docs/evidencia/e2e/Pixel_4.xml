@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="e2e Pixel_4" tests="6" failures="0" errors="0" time="59.855">
+  <testsuite name="E2E en Pixel_4" errors="0" failures="0" skipped="0" timestamp="2026-12-05T02:10:03" time="59.818" tests="6">
+    <testcase classname="Pixel_4" name="1. login y logout con la cuenta demo" time="5.797">
+    </testcase>
+    <testcase classname="Pixel_4" name="2. crear tarea con GPS simulado: muestra ubicación (y dirección si el servidor la resuelve)" time="12.383">
+    </testcase>
+    <testcase classname="Pixel_4" name="3. captura de imagen con la cámara del emulador: aparece la miniatura" time="9.867">
+    </testcase>
+    <testcase classname="Pixel_4" name="4. permiso de ubicación denegado: la tarea se guarda sin ubicación y muestra el aviso" time="10.036">
+    </testcase>
+    <testcase classname="Pixel_4" name="5. sin conexión: tarea pendiente (&quot;Sin conexión&quot;) y se sincroniza al volver la red" time="9.528">
+    </testcase>
+    <testcase classname="Pixel_4" name="6. importar tareas desde JSONPlaceholder" time="2.707">
+    </testcase>
+  </testsuite>
+</testsuites>
