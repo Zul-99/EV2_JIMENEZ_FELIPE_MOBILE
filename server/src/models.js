@@ -37,6 +37,13 @@ const taskSchema = new Schema({
   // UUID generado en la app para la sincronización sin conexión (idempotencia por usuario).
   clientId: { type: String, maxlength: CLIENT_ID_MAX },
   origen: { type: String, enum: ORIGENES, default: 'app' },
+  // Borrado lógico: la tarea queda como "tumba" para que los demás dispositivos sepan que debe desaparecer
+  // (GET /tasks?since=... la incluye). Los listados normales la excluyen.
+  deletedAt: { type: Date, default: null },
+  // Hora (del reloj del cliente, acotada a la del servidor) de la última edición aplicada: sirve para que
+  // gane la última escritura aunque una edición hecha sin conexión llegue tarde. updatedAt, en cambio,
+  // es la hora del servidor y es el cursor de la sincronización incremental.
+  editadoEn: { type: Date, default: null },
 }, { timestamps: true });
 
 // Único por usuario, pero solo cuando clientId existe (las tareas antiguas no lo tienen).
@@ -56,6 +63,11 @@ const publicExtra = (e) => {
   if (e?.direccion?.corta) extra.direccion = { corta: e.direccion.corta, completa: e.direccion.completa };
   return Object.keys(extra).length ? extra : null;
 };
+
+/** Tarea borrada (para ?since): solo lo necesario para quitarla del cliente, sin la foto. */
+export const publicTombstone = (t) => ({
+  id: t.id, clientId: t.clientId ?? null, deletedAt: t.deletedAt, updatedAt: t.updatedAt,
+});
 
 /** Forma pública de una tarea. */
 export const publicTask = (t) => ({

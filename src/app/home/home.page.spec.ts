@@ -3,11 +3,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { AlertController } from '@ionic/angular';
 import { Camera } from '@capacitor/camera';
-import { HomePage, formatearPrecision } from './home.page';
+import { HomePage, UBICACION_TAREA_MAX_EDAD, formatearPrecision } from './home.page';
 import { AuthService } from '../auth/auth.service';
 import { FotoTarea, Task } from '../models/task';
 import { NuevaTareaExtra, TaskService } from '../services/task.service';
 import { LocationService, Ubicacion } from '../services/location.service';
+import { ConnectivityService } from '../services/connectivity.service';
 
 // El plugin real es un proxy de Capacitor (no se puede espiar): se reemplaza solo `getPhoto`.
 jest.mock('@capacitor/camera', () => ({
@@ -19,8 +20,12 @@ jest.mock('@capacitor/camera', () => ({
 class TaskServiceFalso {
   readonly lista = signal<Task[]>([]);
   readonly error = signal('');
+  readonly aviso = signal('');
+  readonly pendientesIds = signal<string[]>([]);
   private siguiente = 1;
   getAll() { return this.lista(); }
+  esPendiente(task: Task) { return this.pendientesIds().includes(task.id); }
+  cerrarAviso() { this.aviso.set(''); }
   async add(title: string, description: string, foto: FotoTarea | null = null, extra: NuevaTareaExtra = {}) {
     this.lista.update(l => [...l, { id: String(this.siguiente++), title, description, foto, ...extra }]);
   }
@@ -34,14 +39,17 @@ describe('HomePage', () => {
   let service: TaskServiceFalso;
   let auth: AuthService;
   let confirmDelete: () => Promise<void>;
+  let enLinea: ReturnType<typeof signal<boolean>>;
   let ubicacionFalsa: (cancelacion?: AbortSignal) => Promise<Ubicacion>;
 
   beforeEach(async () => {
     // Por defecto el GPS responde enseguida (cada prueba puede cambiarlo).
     ubicacionFalsa = async () => ({ latitude: -33.4, longitude: -70.6, accuracy: 10 });
+    enLinea = signal(true);
     await TestBed.configureTestingModule({
       imports: [HomePage],
-      providers: [provideRouter([]), { provide: TaskService, useClass: TaskServiceFalso }, {
+      providers: [provideRouter([]), { provide: TaskService, useClass: TaskServiceFalso },
+        { provide: ConnectivityService, useValue: { enLinea, enPrimerPlano: signal(true) } }, {
         provide: LocationService,
         useValue: {
           obtenerMejorUbicacion: (_p?: number, _t?: number, cancelacion?: AbortSignal) => ubicacionFalsa(cancelacion),
@@ -129,14 +137,56 @@ describe('HomePage', () => {
     expect(service.getAll()[0].foto).toEqual(foto);
   });
 
-  it('keeps the form when the API fails so the user can retry', async () => {
-    service.add = async () => { service.error.set('Error del servidor'); };
-    component.title = 'Pendiente';
+  it('clears the form after saving: the task is already stored locally even if the API is unreachable', async () => {
+    service.error.set('No se pudo conectar con el servidor.');
+    component.title = 'Guardada sin red';
     await component.addTask();
-    expect(component.title).toBe('Pendiente');
-    await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('Error del servidor');
+    expect(component.title).toBe('');
+    expect(service.getAll()).toHaveLength(1);
   });
+
+  describe('sin conexión', () => {
+    const tarea: Task = { id: 'a', title: 'Una', description: '', foto: null };
+
+    it('shows the "Sin conexión" badge only when there is no network', async () => {
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('.badge-offline')).toBeNull();
+      enLinea.set(false);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.badge-offline')!.textContent).toContain('Sin conexión');
+      enLinea.set(true);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.badge-offline')).toBeNull();
+    });
+
+    it('marks only the tasks that are pending synchronization', async () => {
+      service.lista.set([tarea, { ...tarea, id: 'b', title: 'Otra' }]);
+      service.pendientesIds.set(['b']);
+      await fixture.whenStable();
+      const items = fixture.nativeElement.querySelectorAll('.task-item');
+      expect(items[0].querySelector('.task-pendiente')).toBeNull();
+      expect(items[1].querySelector('.task-pendiente')).not.toBeNull();
+    });
+
+    it('shows a "photo not available offline" marker for cached tasks that had a photo', async () => {
+      service.lista.set([{ ...tarea, tieneFoto: true }, { ...tarea, id: 'b', foto: { url: 'data:image/png;base64,AAA=' } }]);
+      await fixture.whenStable();
+      const items = fixture.nativeElement.querySelectorAll('.task-item');
+      expect(items[0].textContent).toContain('Foto no disponible sin conexión');
+      expect(items[1].textContent).not.toContain('Foto no disponible');
+      expect(items[1].querySelector('.task-thumb')).not.toBeNull();
+    });
+
+    it('shows and dismisses the notice about discarded changes', async () => {
+      service.aviso.set('No se pudo sincronizar «Una»');
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('.aviso-sync')!.textContent).toContain('No se pudo sincronizar');
+      component.cerrarAvisoSync();
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('.aviso-sync')).toBeNull();
+    });
+  });
+
 
   it('does not allow saving while the photo location is being searched', async () => {
     ubicacionFalsa = () => new Promise(() => undefined);
@@ -333,6 +383,38 @@ describe('HomePage', () => {
       expect(creada.prioridad).toBe('media');
       expect(creada.clientId).toMatch(/^[0-9a-f-]{36}$/);
       expect(f2.componentInstance.avisoUbicacionTarea()).toBe('');
+    });
+
+    it('does not reuse a GPS reading older than the allowed age when "Agregar" is pressed', async () => {
+      jest.useFakeTimers();
+      try {
+        const lecturas = [
+          { latitude: 1, longitude: 1, accuracy: 5 }, // la que se calienta al abrir
+          { latitude: 2, longitude: 2, accuracy: 5 }, // la lectura fresca
+        ];
+        const llamadas = jest.fn(async () => lecturas.shift()!);
+        ubicacionFalsa = llamadas;
+        await component.calentarGps(true);
+        expect(llamadas).toHaveBeenCalledTimes(1);
+
+        await jest.advanceTimersByTimeAsync(UBICACION_TAREA_MAX_EDAD + 1000); // el usuario se movió
+        component.title = 'Movido';
+        await component.addTask();
+        // La tarea lleva la lectura fresca, no la vieja (después se calienta otra búsqueda para la siguiente tarea).
+        expect(service.getAll()[0].ubicacion).toMatchObject({ latitude: 2, longitude: 2 });
+        expect(llamadas.mock.calls.length).toBeGreaterThanOrEqual(2);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('reuses a recent GPS reading without searching again', async () => {
+      const lecturas = [{ latitude: 1, longitude: 1, accuracy: 5 }, { latitude: 9, longitude: 9, accuracy: 5 }];
+      ubicacionFalsa = jest.fn(async () => lecturas.shift()!);
+      await component.calentarGps(true);
+      component.title = 'Reciente';
+      await component.addTask();
+      expect(service.getAll()[0].ubicacion).toMatchObject({ latitude: 1, longitude: 1 }); // sin buscar otra vez
     });
 
     it('keeps the task location separate from the photo location', async () => {

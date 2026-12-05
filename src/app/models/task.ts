@@ -57,6 +57,8 @@ export interface Task {
   title: string;
   description: string;
   foto?: FotoTarea | null;
+  /** Solo en tareas leídas de la caché local (que no guarda fotos): la tarea tenía foto pero no está disponible sin conexión. */
+  tieneFoto?: boolean;
   /** Dónde se creó la tarea. Se captura al crearla y no cambia al editar. */
   ubicacion?: UbicacionTarea | null;
   /** Clima y dirección del lugar de creación (puede ser null/ausente). */

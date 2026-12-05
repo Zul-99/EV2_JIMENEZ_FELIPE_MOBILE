@@ -91,3 +91,27 @@ ion-header ion-toolbar {
   vertical-align: middle;
   margin-right: 4px;
 }
+
+// Sincronización sin conexión (home): el SCSS del componente está al límite del presupuesto.
+.badge-offline {
+  margin-right: 8px;
+  padding: 6px 10px;
+}
+
+.task-pendiente {
+  margin-left: 6px;
+  vertical-align: middle;
+  color: var(--ion-color-warning);
+}
+
+.task-foto-ausente {
+  width: 48px;
+  height: 48px;
+  margin-inline-end: 12px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.aviso-sync {
+  display: block;
+  margin-bottom: 12px;
+}

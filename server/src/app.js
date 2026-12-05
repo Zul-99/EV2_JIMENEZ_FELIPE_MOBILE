@@ -5,7 +5,7 @@ import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { auth, firmarToken, soloAdmin } from './auth.js';
 import { crearEnriquecedor } from './enriquecer.js';
-import { Task, User, publicTask, publicUser } from './models.js';
+import { Task, User, publicTask, publicTombstone, publicUser } from './models.js';
 import { errorRegistro, normalizarEmail, validarTarea } from './validation.js';
 
 const idValido = (id) => mongoose.isValidObjectId(id);
@@ -80,9 +80,21 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
   });
 
   // ---------- Tareas (siempre del usuario del token) ----------
+  // Sin parámetros: las tareas vivas. Con ?since=<ISO>: lo que cambió después de esa hora (updatedAt del
+  // servidor), incluidas las borradas (como tumbas con deletedAt) para que el cliente las quite.
   app.get('/tasks', auth, async (req, res) => {
-    const tasks = await Task.find({ userId: req.user.sub }).sort({ createdAt: 1 });
-    res.json(tasks.map(publicTask));
+    const filtro = { userId: req.user.sub };
+    if (req.query.since !== undefined) {
+      const since = typeof req.query.since === 'string' ? new Date(req.query.since) : null;
+      if (!since || Number.isNaN(since.getTime())) {
+        return res.status(400).json({ error: 'El parámetro since debe ser una fecha ISO válida.' });
+      }
+      filtro.updatedAt = { $gt: since };
+    } else {
+      filtro.deletedAt = null; // también cubre tareas antiguas sin el campo
+    }
+    const tasks = await Task.find(filtro).sort({ createdAt: 1 });
+    res.json(tasks.map((t) => (t.deletedAt ? publicTombstone(t) : publicTask(t))));
   });
 
   app.post('/tasks', auth, async (req, res) => {
@@ -108,15 +120,24 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
     const { error, value } = validarTarea(req.body);
     if (error) return res.status(400).json({ error });
     if (!idValido(req.params.id)) return res.status(404).json({ error: 'Tarea no encontrada' });
+    // Última escritura gana: con editadoEn (hora de la edición en el cliente) una edición hecha sin conexión
+    // que llega tarde no pisa a otra más reciente; en ese caso se responde 200 con la tarea vigente.
+    const { editadoEn = new Date(), ...cambios } = value;
+    const filtro = { _id: req.params.id, userId: req.user.sub, deletedAt: null };
     const task = await Task.findOneAndUpdate(
-      { _id: req.params.id, userId: req.user.sub }, value, { returnDocument: 'after' });
-    if (!task) return res.status(404).json({ error: 'Tarea no encontrada' });
-    res.json(publicTask(task));
+      { ...filtro, $or: [{ editadoEn: null }, { editadoEn: { $lte: editadoEn } }] },
+      { ...cambios, editadoEn }, { returnDocument: 'after' });
+    if (task) return res.json(publicTask(task));
+    const vigente = await Task.findOne(filtro);
+    if (!vigente) return res.status(404).json({ error: 'Tarea no encontrada' });
+    res.json(publicTask(vigente));
   });
 
   app.delete('/tasks/:id', auth, async (req, res) => {
     if (!idValido(req.params.id)) return res.status(404).json({ error: 'Tarea no encontrada' });
-    const task = await Task.findOneAndDelete({ _id: req.params.id, userId: req.user.sub });
+    // Borrado lógico: se conserva la tarea con deletedAt para sincronizar el borrado a otros dispositivos.
+    const task = await Task.findOneAndUpdate(
+      { _id: req.params.id, userId: req.user.sub, deletedAt: null }, { deletedAt: new Date() });
     if (!task) return res.status(404).json({ error: 'Tarea no encontrada' });
     res.status(204).end();
   });
@@ -125,7 +146,7 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
   app.get('/users', auth, soloAdmin, async (_req, res) => {
     const [users, conteos] = await Promise.all([
       User.find().sort({ createdAt: 1 }),
-      Task.aggregate([{ $group: { _id: '$userId', total: { $sum: 1 } } }]),
+      Task.aggregate([{ $match: { deletedAt: null } }, { $group: { _id: '$userId', total: { $sum: 1 } } }]),
     ]);
     const porUsuario = new Map(conteos.map((c) => [String(c._id), c.total]));
     res.json(users.map((u) => ({ ...publicUser(u), tareas: porUsuario.get(u.id) ?? 0 })));

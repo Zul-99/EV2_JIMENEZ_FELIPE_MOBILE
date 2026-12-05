@@ -270,6 +270,116 @@ describe('tareas: ubicación, prioridad y campos de sincronización', () => {
   });
 });
 
+describe('sincronización: ?since, borrado lógico y última escritura', () => {
+  let ana;
+  let beto;
+  const crear = (token, body) => api.post('/tasks').set(conToken(token)).send(body);
+  const lista = (token, query = '') => api.get(`/tasks${query}`).set(conToken(token));
+  const pausa = (ms = 15) => new Promise((r) => setTimeout(r, ms));
+  beforeEach(async () => {
+    ana = (await registrar('ana@correo.cl')).body.token;
+    beto = (await registrar('beto@correo.cl', { nombre: 'Beto' })).body.token;
+  });
+
+  it('GET /tasks?since devuelve solo lo cambiado después de esa fecha', async () => {
+    const vieja = await crear(ana, { title: 'Vieja' });
+    await pausa();
+    const corte = new Date().toISOString();
+    await pausa();
+    const nueva = await crear(ana, { title: 'Nueva' });
+    const res = await lista(ana, `?since=${encodeURIComponent(corte)}`);
+    expect(res.status).toBe(200);
+    expect(res.body.map((t) => t.id)).toEqual([nueva.body.id]);
+
+    await pausa();
+    await api.put(`/tasks/${vieja.body.id}`).set(conToken(ana)).send({ title: 'Vieja editada' });
+    const tras = await lista(ana, `?since=${encodeURIComponent(corte)}`);
+    expect(tras.body.map((t) => t.title).sort()).toEqual(['Nueva', 'Vieja editada']);
+  });
+
+  it('?since no muestra tareas de otros usuarios', async () => {
+    await crear(beto, { title: 'De Beto' });
+    expect((await lista(ana, '?since=2000-01-01T00:00:00.000Z')).body).toEqual([]);
+  });
+
+  it('valida el parámetro since', async () => {
+    for (const malo of ['?since=ayer', '?since=', '?since=2020-13-45', '?since=a&since=b']) {
+      expect([malo, (await lista(ana, malo)).status]).toEqual([malo, 400]);
+    }
+  });
+
+  it('borrar es lógico: sale del listado normal y aparece como tumba en ?since', async () => {
+    const t = await crear(ana, { title: 'Efímera', clientId: '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b', foto: { url: FOTO } });
+    const antes = new Date(Date.now() - 1000).toISOString();
+    expect((await api.delete(`/tasks/${t.body.id}`).set(conToken(ana))).status).toBe(204);
+
+    expect((await lista(ana)).body).toEqual([]);
+    const delta = await lista(ana, `?since=${encodeURIComponent(antes)}`);
+    expect(delta.body).toHaveLength(1);
+    expect(delta.body[0]).toMatchObject({ id: t.body.id, clientId: '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b' });
+    expect(delta.body[0].deletedAt).toBeTruthy();
+    expect(delta.body[0].foto).toBeUndefined(); // la tumba no arrastra la foto
+    expect(await Task.countDocuments({ _id: t.body.id })).toBe(1); // sigue en la BD
+  });
+
+  it('una tarea borrada no se puede editar ni borrar de nuevo (404) y no cuenta en /users', async () => {
+    const t = await crear(ana, { title: 'Borrada' });
+    await api.delete(`/tasks/${t.body.id}`).set(conToken(ana));
+    expect((await api.put(`/tasks/${t.body.id}`).set(conToken(ana)).send({ title: 'X' })).status).toBe(404);
+    expect((await api.delete(`/tasks/${t.body.id}`).set(conToken(ana))).status).toBe(404);
+
+    const admin = (await login('admin@demo.cl', 'Admin123!')).body.token;
+    const usuarios = await api.get('/users').set(conToken(admin));
+    expect(usuarios.body.find((u) => u.email === 'ana@correo.cl').tareas).toBe(0);
+  });
+
+  it('reintentar el create de una tarea borrada sigue dando 409 (no la resucita)', async () => {
+    const cid = '11111111-2222-4333-8444-555555555555';
+    const t = await crear(ana, { title: 'Una', clientId: cid });
+    await api.delete(`/tasks/${t.body.id}`).set(conToken(ana));
+    expect((await crear(ana, { title: 'Una', clientId: cid })).status).toBe(409);
+    expect((await lista(ana)).body).toEqual([]);
+  });
+
+  it('un PUT sin foto no la borra; con foto: null sí', async () => {
+    const t = await crear(ana, { title: 'Con foto', foto: { url: FOTO, latitude: 1, longitude: 2, accuracy: 3 } });
+    const sin = await api.put(`/tasks/${t.body.id}`).set(conToken(ana)).send({ title: 'Editada' });
+    expect(sin.body.foto).toMatchObject({ url: FOTO });
+    const con = await api.put(`/tasks/${t.body.id}`).set(conToken(ana)).send({ title: 'Editada', foto: null });
+    expect(con.body.foto).toBeNull();
+  });
+
+  it('última escritura gana: una edición más antigua (editadoEn) no pisa a una más reciente', async () => {
+    const t = await crear(ana, { title: 'Original' });
+    const put = (body) => api.put(`/tasks/${t.body.id}`).set(conToken(ana)).send({ title: 'x', ...body });
+    const t1 = new Date(Date.now() - 60_000).toISOString();
+    const t2 = new Date(Date.now() - 30_000).toISOString();
+
+    expect((await put({ title: 'Segunda', editadoEn: t2 })).body.title).toBe('Segunda');
+    const tardia = await put({ title: 'Primera (llegó tarde)', editadoEn: t1 });
+    expect(tardia.status).toBe(200);
+    expect(tardia.body.title).toBe('Segunda'); // se ignora y se devuelve la vigente
+    expect((await lista(ana)).body[0].title).toBe('Segunda');
+
+    // Las ediciones en orden (como las de una misma cola) sí se aplican, aunque updatedAt avance.
+    expect((await put({ title: 'Tercera', editadoEn: new Date().toISOString() })).body.title).toBe('Tercera');
+    // Sin editadoEn (cliente antiguo) siempre se aplica.
+    expect((await put({ title: 'Sin fecha' })).body.title).toBe('Sin fecha');
+  });
+
+  it('editadoEn futuro se acota a la hora del servidor y uno inválido da 400', async () => {
+    const t = await crear(ana, { title: 'T' });
+    const put = (body) => api.put(`/tasks/${t.body.id}`).set(conToken(ana)).send({ title: 'x', ...body });
+    expect((await put({ editadoEn: 'no-es-fecha' })).status).toBe(400);
+    expect((await put({ editadoEn: 12345 })).status).toBe(400);
+    await put({ title: 'Futura', editadoEn: '2999-01-01T00:00:00.000Z' });
+    const doc = await Task.findById(t.body.id);
+    expect(doc.editadoEn.getTime()).toBeLessThanOrEqual(Date.now());
+    // Una edición legítima posterior todavía puede aplicarse.
+    expect((await put({ title: 'Después', editadoEn: new Date().toISOString() })).body.title).toBe('Después');
+  });
+});
+
 describe('usuarios (solo admin)', () => {
   it('un usuario normal recibe 403 y un admin lista con conteo de tareas', async () => {
     const ana = (await registrar()).body.token;

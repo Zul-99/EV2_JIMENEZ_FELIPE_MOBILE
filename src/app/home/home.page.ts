@@ -3,15 +3,16 @@ import { Router, RouterLink } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { addIcons} from 'ionicons';
-import { trash, createOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline,
+import { trash, createOutline, cloudUploadOutline, imageOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline,
   sunnyOutline, partlySunnyOutline, cloudyOutline, cloudOutline, rainyOutline, snowOutline, thunderstormOutline } from 'ionicons/icons';
 import { ClimaTarea, FotoTarea, PRIORIDADES, Prioridad, Task, UbicacionTarea, iconoClima } from '../models/task';
 import { Camera, CameraDirection, CameraResultType, CameraSource } from '@capacitor/camera';
 import { AuthService } from '../auth/auth.service';
 import { TaskService, nuevoClientId } from '../services/task.service';
 import { LocationService, Ubicacion } from '../services/location.service';
+import { ConnectivityService } from '../services/connectivity.service';
 import { IonHeader, IonToolbar, IonTitle, IonContent, IonList, 
-IonItem, IonLabel, IonButton, IonButtons, IonInput, IonIcon, IonNote, IonSelect, IonSelectOption, IonToggle, AlertController
+IonItem, IonLabel, IonBadge, IonButton, IonButtons, IonInput, IonIcon, IonNote, IonSelect, IonSelectOption, IonToggle, AlertController
  } from '@ionic/angular';
 
 /** Sobre este error (en metros) la ubicación se marca como "aproximada" en el pie de foto. */
@@ -32,15 +33,18 @@ export const TITULO_MAX = 60;
 export const DESCRIPCION_MAX = 200;
 /** Espera máxima (ms) a la ubicación de la tarea al pulsar "Agregar", si el GPS aún no responde. */
 export const ESPERA_UBICACION_TAREA = 8000;
-/** Una lectura de GPS más vieja que esto (ms) se descarta y se busca de nuevo antes de usarla. */
-export const UBICACION_TAREA_MAX_EDAD = 120000;
+/**
+ * Una lectura de GPS ya terminada más vieja que esto (ms) se descarta y se busca de nuevo antes de usarla:
+ * si el usuario se movió, la tarea no debe quedar con el lugar anterior.
+ */
+export const UBICACION_TAREA_MAX_EDAD = 20000;
 
 @Component({
   selector: 'app-home',
   templateUrl: 'home.page.html',
   styleUrls: ['home.page.scss'],
   imports: [IonHeader, IonToolbar, IonTitle, 
-    IonContent, IonList, IonItem, IonLabel, 
+    IonContent, IonList, IonItem, IonLabel, IonBadge, 
     IonButton, IonButtons, IonInput, IonIcon, IonNote, IonSelect, IonSelectOption, IonToggle, FormsModule, RouterLink, DecimalPipe],
 })
 export class HomePage implements OnInit, OnDestroy {
@@ -51,6 +55,7 @@ export class HomePage implements OnInit, OnDestroy {
   private locationService = inject(LocationService);
   private alertController = inject(AlertController);
   private auth = inject(AuthService);
+  readonly enLinea = inject(ConnectivityService).enLinea;
   private router = inject(Router);
 
   title = '';
@@ -63,7 +68,8 @@ export class HomePage implements OnInit, OnDestroy {
   readonly avisoUbicacionTarea = signal('');
   /** true mientras el GPS de la tarea sigue calentando. */
   readonly buscandoGpsTarea = signal(false);
-  private gpsTarea: { promesa: Promise<UbicacionTarea | null>; desde: number; cancelar: AbortController } | null = null;
+  /** `lecturaEn` es la hora en que terminó la lectura (undefined mientras la búsqueda sigue en curso). */
+  private gpsTarea: { promesa: Promise<UbicacionTarea | null>; lecturaEn?: number; cancelar: AbortController } | null = null;
 
   /** true mientras se espera la respuesta de la API al guardar. */
   readonly guardando = signal(false);
@@ -71,7 +77,7 @@ export class HomePage implements OnInit, OnDestroy {
   readonly nombreUsuario = computed(() => this.auth.user()?.nombre ?? '');
 
   constructor() {
-    addIcons({ trash, createOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline,
+    addIcons({ trash, createOutline, cloudUploadOutline, imageOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline,
       sunnyOutline, partlySunnyOutline, cloudyOutline, cloudOutline, rainyOutline, snowOutline, thunderstormOutline });
   }
 
@@ -97,7 +103,8 @@ export class HomePage implements OnInit, OnDestroy {
    */
   calentarGps(forzar = false): Promise<UbicacionTarea | null> {
     const actual = this.gpsTarea;
-    if (actual && !forzar && Date.now() - actual.desde < UBICACION_TAREA_MAX_EDAD) return actual.promesa;
+    const vigente = actual && (actual.lecturaEn === undefined || Date.now() - actual.lecturaEn < UBICACION_TAREA_MAX_EDAD);
+    if (actual && !forzar && vigente) return actual.promesa;
     actual?.cancelar.abort();
 
     const cancelar = new AbortController();
@@ -114,10 +121,13 @@ export class HomePage implements OnInit, OnDestroy {
         }
         return null;
       } finally {
-        if (this.gpsTarea?.cancelar === cancelar) this.buscandoGpsTarea.set(false);
+        if (this.gpsTarea?.cancelar === cancelar) {
+          this.buscandoGpsTarea.set(false);
+          this.gpsTarea.lecturaEn = Date.now(); // también si falló: se reintenta pasado el margen
+        }
       }
     })();
-    this.gpsTarea = { promesa, desde: Date.now(), cancelar };
+    this.gpsTarea = { promesa, cancelar };
     return promesa;
   }
 
@@ -139,6 +149,20 @@ export class HomePage implements OnInit, OnDestroy {
   /** Último error de la API al guardar o cargar tareas. */
   get errorServidor(): string {
     return this.taskService.error();
+  }
+
+  /** Aviso de cambios que la API rechazó y se descartaron. */
+  get avisoSync(): string {
+    return this.taskService.aviso();
+  }
+
+  cerrarAvisoSync(): void {
+    this.taskService.cerrarAviso();
+  }
+
+  /** true si la tarea tiene cambios que todavía no se suben a la API. */
+  esPendiente(task: Task): boolean {
+    return this.taskService.esPendiente(task);
   }
 
   async cerrarSesion(): Promise<void> {
@@ -217,13 +241,13 @@ export class HomePage implements OnInit, OnDestroy {
         // Sin foto nueva, la tarea conserva la que ya tenía. La ubicación original no se toca.
         const actual = this.tasks.find(t => t.id === this.editingTaskId);
         await this.taskService.update({
-          ...actual, id: this.editingTaskId!, title, description, foto: nueva ?? actual?.foto ?? null,
+          ...actual, id: this.editingTaskId!, title, description, foto: nueva ?? actual?.foto,
           prioridad: this.prioridad });
       }
     } finally {
       this.guardando.set(false);
     }
-    if (this.taskService.error()) return; // se conserva el formulario para reintentar
+    // La tarea ya quedó guardada en el dispositivo (y en la cola si no hay red): el formulario se limpia siempre.
     this.cancelEdit(); // también descarta la foto y la ubicación ya guardadas
     if (creando) void this.calentarGps(true); // la siguiente tarea es en otro momento (y quizá otro lugar)
   }

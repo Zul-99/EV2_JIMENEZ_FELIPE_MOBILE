@@ -69,9 +69,10 @@ export function validarTarea(body = {}, { creacion = false } = {}) {
       return { error: 'La ubicación de la foto no es válida.' };
     }
     value.foto = { url, latitude, longitude, accuracy };
-  } else {
+  } else if (body.foto !== undefined || creacion) {
     value.foto = null;
   }
+  // Un PUT sin "foto" no la toca (el cliente sin conexión no tiene las fotos en su caché); para quitarla: foto: null.
 
   if (body.prioridad !== undefined) {
     if (!PRIORIDADES.includes(body.prioridad)) return { error: 'La prioridad debe ser baja, media o alta.' };
@@ -80,6 +81,12 @@ export function validarTarea(body = {}, { creacion = false } = {}) {
   if (body.completada !== undefined) {
     if (typeof body.completada !== 'boolean') return { error: 'El campo completada debe ser verdadero o falso.' };
     value.completada = body.completada;
+  }
+
+  if (!creacion && body.editadoEn !== undefined) {
+    const t = typeof body.editadoEn === 'string' ? Date.parse(body.editadoEn) : NaN;
+    if (Number.isNaN(t)) return { error: 'La fecha editadoEn no es válida.' };
+    value.editadoEn = new Date(Math.min(t, Date.now())); // una hora futura no puede ganarle a todas
   }
 
   if (creacion) {

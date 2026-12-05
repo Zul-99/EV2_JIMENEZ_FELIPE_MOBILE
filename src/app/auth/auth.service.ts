@@ -4,6 +4,7 @@ import { Preferences } from '@capacitor/preferences';
 import { Observable, firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { Rol, User } from '../models/user';
+import { TaskCacheService } from '../services/task-cache.service';
 
 const TOKEN_KEY = 'token';
 
@@ -35,6 +36,7 @@ export function tokenVigente(token: string | null): boolean {
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
+  private readonly cache = inject(TaskCacheService);
 
   readonly token = signal<string | null>(null);
   readonly user = signal<User | null>(null);
@@ -99,6 +101,8 @@ export class AuthService {
     } catch {
       // Sin almacenamiento disponible: la sesión en memoria ya se cerró.
     }
+    // La caché de tareas y la cola de pendientes no sobreviven al cierre de sesión (ni de este ni de otros usuarios).
+    await this.cache.clear();
   }
 
   private async abrirSesion(peticion: Observable<RespuestaAuth>): Promise<void> {
