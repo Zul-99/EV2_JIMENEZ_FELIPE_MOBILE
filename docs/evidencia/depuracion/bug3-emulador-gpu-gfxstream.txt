@@ -1,0 +1,15 @@
+Extracto del log del emulador Pixel_4 (API 30) con renderizado por GPU (hw.gpu.mode=auto), antes de que se cerrara.
+Solución: hw.gpu.mode=swiftshader_indirect y hw.ramSize 2048 -> 3072 en config.ini del AVD.
+Total de lineas glFenceSync/glDeleteSync: 1139
+Total 'Failed to create EGL fence sync': 567
+---
+INFO         | Android emulator version 37.3.10.0 (build_id 16970787) (CL:N/A)
+INFO         | Graphics backend: gfxstream
+C:/buildbot/src/googleplex-android/emu-37-3-release/hardware/google/gfxstream/host/gl/glestranslator/gles_v2/gles_v30_imp.cpp:translator::gles2::internal_glDeleteSync:492 error invalid GLESv2 context version
+C:/buildbot/src/googleplex-android/emu-37-3-release/hardware/google/gfxstream/host/gl/glestranslator/gles_v2/gles_v30_imp.cpp:translator::gles2::internal_glFenceSync:465 error invalid GLESv2 context version
+C:/buildbot/src/googleplex-android/emu-37-3-release/hardware/google/gfxstream/host/gl/glestranslator/gles_v2/gles_v30_imp.cpp:translator::gles2::internal_glFenceSync:465 error invalid GLESv2 context version
+ERROR        | Failed to create EGL fence sync: 12288
+ERROR        | Failed to create EGL fence sync: 12288
+C:/buildbot/src/googleplex-android/emu-37-3-release/hardware/google/gfxstream/host/gl/glestranslator/gles_v2/gles_v30_imp.cpp:translator::gles2::internal_glFenceSync:465 error invalid GLESv2 context version
+INFO         | removeScene: scene=0x1ebd8d14b20
+INFO         | removeAll

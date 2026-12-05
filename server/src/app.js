@@ -209,6 +209,9 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
     res.status(204).end();
   });
 
+  // Rutas inexistentes: JSON (no la página HTML por defecto de Express, que revela el framework y el método/ruta).
+  app.use((_req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
+
   // Errores inesperados: sin filtrar detalles internos.
   app.use((err, _req, res, _next) => {
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'La petición es demasiado grande.' });

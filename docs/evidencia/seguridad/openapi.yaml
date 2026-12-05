@@ -1,0 +1,114 @@
+openapi: 3.0.3
+info:
+  title: API de tareas (EVU3)
+  version: 1.0.0
+  description: Descripcion minima de los endpoints reales, usada como entrada del escaneo ZAP.
+servers:
+  - url: http://host.docker.internal:3100
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Tarea:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, maxLength: 60, example: Comprar pan }
+        description: { type: string, maxLength: 200, example: Integral }
+        prioridad: { type: string, enum: [baja, media, alta] }
+        completada: { type: boolean }
+        clientId: { type: string, example: abcd1234-efgh }
+        ubicacion:
+          type: object
+          properties:
+            latitude: { type: number, example: -33.45 }
+            longitude: { type: number, example: -70.66 }
+            accuracy: { type: number, example: 15 }
+security:
+  - bearer: []
+paths:
+  /health:
+    get:
+      security: []
+      responses: { '200': { description: ok } }
+  /auth/register:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre, email, password]
+              properties:
+                nombre: { type: string, example: Zap Prueba }
+                email: { type: string, example: zap.registro@example.com }
+                password: { type: string, example: Prueba1234 }
+      responses: { '201': { description: creado }, '400': { description: invalido }, '409': { description: duplicado } }
+  /auth/login:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, example: zap.inexistente@example.com }
+                password: { type: string, example: Prueba1234 }
+      responses: { '200': { description: ok }, '401': { description: credenciales } }
+  /auth/me:
+    get:
+      responses: { '200': { description: ok }, '401': { description: sin token } }
+  /tasks:
+    get:
+      parameters:
+        - { name: since, in: query, required: false, schema: { type: string, example: '2026-01-01T00:00:00.000Z' } }
+      responses: { '200': { description: lista } }
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Tarea' }
+      responses: { '201': { description: creada }, '400': { description: invalida } }
+  /tasks/import:
+    post:
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userId: { type: integer, example: 1 }
+                limite: { type: integer, example: 5 }
+      responses: { '201': { description: importadas }, '429': { description: limite } }
+  /tasks/{id}:
+    put:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, example: 64b7f0f0f0f0f0f0f0f0f0f0 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Tarea' }
+      responses: { '200': { description: ok }, '404': { description: no existe } }
+    delete:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, example: 64b7f0f0f0f0f0f0f0f0f0f0 } }
+      responses: { '204': { description: borrada }, '404': { description: no existe } }
+  /users:
+    get:
+      responses: { '200': { description: lista }, '403': { description: no admin } }
+  /users/{id}:
+    delete:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, example: 64b7f0f0f0f0f0f0f0f0f0f0 } }
+      responses: { '204': { description: borrado }, '404': { description: no existe } }

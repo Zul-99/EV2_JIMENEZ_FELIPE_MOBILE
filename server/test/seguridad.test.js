@@ -192,4 +192,14 @@ describe('seguridad: límites y cabeceras', () => {
       .set('Access-Control-Request-Method', 'POST');
     expect(preflight.headers['access-control-allow-origin']).toBeUndefined();
   });
+
+  it('rutas inexistentes responden JSON 404 (sin la página HTML de Express)', async () => {
+    const get = await api.get('/no-existe');
+    expect(get.status).toBe(404);
+    expect(get.headers['content-type']).toContain('application/json');
+    expect(get.body).toEqual({ error: 'Ruta no encontrada' });
+    const trace = await api.trace('/tasks');
+    expect(trace.status).toBe(404);
+    expect(trace.headers['content-type']).toContain('application/json');
+  });
 });
