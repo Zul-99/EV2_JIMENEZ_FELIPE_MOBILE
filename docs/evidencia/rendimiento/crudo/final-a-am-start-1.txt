@@ -1,0 +1,7 @@
+Starting: Intent { cmp=cl.felipejimenez.tareas/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: cl.felipejimenez.tareas/.MainActivity
+TotalTime: 1450
+WaitTime: 1459
+Complete

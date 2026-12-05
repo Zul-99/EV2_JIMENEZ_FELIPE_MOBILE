@@ -1,0 +1,137 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 65739 Realtime: 65739
+
+** MEMINFO in pid 5293 [cl.felipejimenez.tareas] **
+                   Pss  Private  Private     Swap      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    19147    19028        0        0    21692    28080    21487     2730
+  Dalvik Heap     3638     3436        0        0     7744     8473     4237     4236
+ Dalvik Other     3689     3412        0        0     4480                           
+        Stack     1300     1300        0        0     1312                           
+       Ashmem      874      112        0        0     1648                           
+    Other dev      313      280       32        0      536                           
+     .so mmap     3558      236       76        0    42116                           
+    .jar mmap     2366        0      136        0    28792                           
+    .apk mmap    61441      592    57700        0    88952                           
+    .ttf mmap      272        0      172        0      372                           
+    .dex mmap    15488    15336      144        0    15592                           
+    .oat mmap      132        0        0        0     2756                           
+    .art mmap     8068     7472        0        0    19976                           
+   Other mmap     2638       40     2576        0     3516                           
+      Unknown     7972     7956        0        0     8428                           
+        TOTAL   130896    59200    60836        0   130896    36553    25724     6966
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    10908                          27720
+         Native Heap:    19028                          21692
+                Code:    74404                         179176
+               Stack:     1300                           1312
+            Graphics:        0                              0
+       Private Other:    14396
+              System:    10860
+             Unknown:                                   18012
+ 
+           TOTAL PSS:   130896            TOTAL RSS:   247912      TOTAL SWAP (KB):        0
+ 
+ Objects
+               Views:        9         ViewRootImpl:        1
+         AppContexts:        7           Activities:        1
+              Assets:       19        AssetManagers:        0
+       Local Binders:       56        Proxy Binders:       49
+       Parcel memory:       12         Parcel count:       50
+    Death Recipients:        7      OpenSSL Sockets:        0
+            WebViews:        1
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
+ 
+
+Applications Memory Usage (in Kilobytes):
+Uptime: 65838 Realtime: 65838
+                   Pss  Private  Private     Swap      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap     1661      860        0        0     4768        0        0        0
+  Dalvik Heap      945      192        0        0     4804        0        0        0
+ Dalvik Other      399      276        0        0     1052                           
+        Stack       93       76        0        0      116                           
+    Other dev        0        0        0        0      112                           
+     .so mmap     2515       48        0        0    20408                           
+    .jar mmap      621        0        0        0    13076                           
+    .apk mmap     3238      144        0        0     7132                           
+    .dex mmap       55        0        0        0      160                           
+    .oat mmap      880        0        0        0     6232                           
+    .art mmap     2315      164        0        0    14616                           
+   Other mmap       98       36        0        0      780                           
+      Unknown      272      180        0        0      720                           
+        TOTAL    13092     1976        0        0    13092        0        0        0
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:      356                          19420
+         Native Heap:      860                           4768
+                Code:      192                          47092
+               Stack:       76                            116
+            Graphics:        0                              0
+       Private Other:      492
+              System:    11116
+             Unknown:                                    2580
+ 
+           TOTAL PSS:    13092            TOTAL RSS:    73976      TOTAL SWAP (KB):        0
+
+Applications Memory Usage (in Kilobytes):
+Uptime: 65876 Realtime: 65876
+
+** MEMINFO in pid 5329 [com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0] **
+                   Pss  Private  Private     Swap      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap     1923     1272        0        0     4860    17596     3327     2474
+  Dalvik Heap     1107      484        0        0     4836     3539     1770     1769
+ Dalvik Other      365      256        0        0     1004                           
+        Stack      569      552        0        0      592                           
+       Ashmem    13560    12796        0        0    14324                           
+    Other dev        8        0        8        0      140                           
+     .so mmap     3233       92        0        0    24348                           
+    .jar mmap      718        0        0        0    15548                           
+    .apk mmap    62840      188    57796        0    90440                           
+    .ttf mmap     3706        0      260        0    10580                           
+    .dex mmap       37        0        0        0      136                           
+    .oat mmap     1588        0        0        0     9864                           
+    .art mmap     2382      292        0        0    14616                           
+   Other mmap     1735       40      108        0     5632                           
+      Unknown    41153    41072        0        0    41580                           
+        TOTAL   134924    57044    58172        0   134924    21135     5097     4243
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:      776                          19452
+         Native Heap:     1272                           4860
+                Code:    58352                         151016
+               Stack:      552                            592
+            Graphics:        0                              0
+       Private Other:    54264
+              System:    19708
+             Unknown:                                   62580
+ 
+           TOTAL PSS:   134924            TOTAL RSS:   238500      TOTAL SWAP (KB):        0
+ 
+ Objects
+               Views:        0         ViewRootImpl:        0
+         AppContexts:        2           Activities:        0
+              Assets:       15        AssetManagers:        0
+       Local Binders:        3        Proxy Binders:        7
+       Parcel memory:        2         Parcel count:       10
+    Death Recipients:        0      OpenSSL Sockets:        0
+            WebViews:        0
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
+ 

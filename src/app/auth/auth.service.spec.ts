@@ -90,11 +90,10 @@ describe('AuthService', () => {
   it('restores a valid saved session and drops an expired one', async () => {
     const vigente = jwtFalso({ sub: 'u1', rol: 'user', exp: enUnaHora() });
     await seguro.set('token', vigente);
-    const restaurando = auth.restore();
-    await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`).flush(usuario));
-    await restaurando;
+    await auth.restore(); // la sesión queda lista sin esperar a /auth/me
     expect(auth.token()).toBe(vigente);
-    expect(auth.user()?.email).toBe('ana@correo.cl');
+    await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`).flush(usuario));
+    await waitFor(() => expect(auth.user()?.email).toBe('ana@correo.cl'));
 
     await auth.logout();
     await seguro.set('token', jwtFalso({ sub: 'u1', rol: 'user', exp: 1 }));
@@ -115,9 +114,8 @@ describe('AuthService', () => {
     await Preferences.set({ key: 'token', value: vigente });
     await Preferences.set({ key: 'eva3.tareas.u1', value: '{"tareas":[],"cola":[]}' });
     await Preferences.set({ key: 'otra.clave', value: 'se queda' });
-    const restaurando = auth.restore();
+    await auth.restore();
     await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`).flush(usuario));
-    await restaurando;
     expect(auth.token()).toBe(vigente);
     expect(seguro.datos.get('token')).toBe(vigente);
     expect(seguro.datos.get('eva3.tareas.u1')).toBe('{"tareas":[],"cola":[]}');
@@ -135,10 +133,9 @@ describe('AuthService', () => {
     const navegar = jest.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const vigente = jwtFalso({ sub: 'u1', rol: 'user', exp: enUnaHora() });
     await seguro.set('token', vigente);
-    const restaurando = auth.restore();
+    await auth.restore();
     await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`)
       .flush({ error: 'x' }, { status: 401, statusText: 'Unauthorized' }));
-    await restaurando;
     await waitFor(() => expect(navegar).toHaveBeenCalled());
     expect(auth.isLoggedIn()).toBe(false);
     expect(auth.perfilPendiente()).toBe(false);
@@ -148,10 +145,10 @@ describe('AuthService', () => {
   it('keeps the session as "profile pending" when /auth/me fails by network or 5xx, and retries later', async () => {
     const vigente = jwtFalso({ sub: 'u1', rol: 'user', exp: enUnaHora() });
     await seguro.set('token', vigente);
-    const restaurando = auth.restore();
+    await auth.restore();
     await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`)
       .flush({}, { status: 503, statusText: 'Service Unavailable' }));
-    await restaurando;
+    await waitFor(() => expect(auth.perfilPendiente()).toBe(true));
     expect(auth.isLoggedIn()).toBe(true);
     expect(auth.user()).toBeNull();
     expect(auth.perfilPendiente()).toBe(true);

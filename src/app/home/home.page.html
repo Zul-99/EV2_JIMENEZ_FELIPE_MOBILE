@@ -86,7 +86,7 @@
     @for (task of tasks; track task.id) {
       <ion-item class="task-item glass-item" data-testid="task-item">
         @if (task.foto) {
-          <img slot="start" class="task-thumb" [src]="task.foto.url" alt="Foto de la tarea" />
+          <img slot="start" class="task-thumb" [src]="task.foto.url" alt="Foto de la tarea" width="56" height="56" loading="lazy" decoding="async" />
         } @else if (task.tieneFoto) {
           <ion-icon slot="start" class="task-foto-ausente" name="image-outline" aria-hidden="true"></ion-icon>
         }

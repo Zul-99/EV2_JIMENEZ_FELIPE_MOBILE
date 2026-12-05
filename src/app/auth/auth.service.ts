@@ -48,7 +48,12 @@ export class AuthService {
    */
   readonly perfilPendiente = signal(false);
 
-  /** Al abrir la app: recupera el token guardado (si sigue vigente) y los datos del usuario. */
+  /**
+   * Al abrir la app: recupera el token guardado (si sigue vigente). Los datos del usuario (/auth/me) se piden en
+   * segundo plano: esperarlos aquí bloqueaba la primera pantalla durante todo el viaje de red (~0,5 s en el
+   * emulador y, con la API inalcanzable, hasta que venciera la conexión). El rol sale del token, así que las
+   * guardas no los necesitan; si la API responde 401 el interceptor cierra la sesión y lleva a /login.
+   */
   async restore(): Promise<void> {
     let guardado: string | null = null;
     await migrarDesdePreferences(this.store);
@@ -62,7 +67,7 @@ export class AuthService {
       return;
     }
     this.token.set(guardado);
-    await this.cargarPerfil();
+    void this.cargarPerfil();
   }
 
   /**

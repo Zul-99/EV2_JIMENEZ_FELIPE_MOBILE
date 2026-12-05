@@ -260,7 +260,11 @@ export class TaskService {
   }
 
   private fijarTareas(cambio: (ts: Task[]) => Task[]): void {
-    this.tasks.update(cambio);
+    const antes = this.tasks();
+    const despues = cambio(antes);
+    // Un sondeo sin novedades (lo más común cada 30 s) devuelve la misma lista: no hay nada que cifrar ni escribir.
+    if (despues === antes) return;
+    this.tasks.set(despues);
     this.guardar();
   }
 

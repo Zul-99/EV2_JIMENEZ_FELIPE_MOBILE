@@ -433,6 +433,28 @@ describe('TaskService (con caché y sincronización)', () => {
       await vaciarMicrotareas();
     });
 
+    it('does not rewrite the encrypted cache when a poll brings no changes', async () => {
+      jest.useFakeTimers();
+      await entrar();
+      http.expectOne(r => esGet(r)).flush([tarea('1', 'Uno', { updatedAt: '2026-01-01T10:00:00.000Z' })]);
+      await vaciarMicrotareas();
+      const escribir = jest.spyOn(cache, 'set');
+
+      await jest.advanceTimersByTimeAsync(INTERVALO_SYNC);
+      await vaciarMicrotareas();
+      http.expectOne(r => r.method === 'GET' && r.urlWithParams.startsWith(`${URL}?since=`)).flush([]);
+      await vaciarMicrotareas();
+      expect(escribir).not.toHaveBeenCalled();
+
+      // Con un cambio real sí se guarda.
+      await jest.advanceTimersByTimeAsync(INTERVALO_SYNC);
+      await vaciarMicrotareas();
+      http.expectOne(r => r.method === 'GET' && r.urlWithParams.startsWith(`${URL}?since=`))
+        .flush([tarea('1', 'Uno editada', { updatedAt: '2026-01-01T10:01:00.000Z' })]);
+      await vaciarMicrotareas();
+      expect(escribir).toHaveBeenCalledTimes(1);
+    });
+
     it('does not let a polled change overwrite a local edit that is still pending', async () => {
       jest.useFakeTimers();
       await entrar();

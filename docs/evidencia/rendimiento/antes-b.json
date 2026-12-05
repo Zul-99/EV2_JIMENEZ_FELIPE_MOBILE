@@ -1,0 +1,161 @@
+{
+  "etiqueta": "antes-b",
+  "fecha": "2026-12-05T03:27:38.186Z",
+  "avd": "Pixel_6",
+  "android": "13 (API 33)",
+  "webview": "com.google.android.webview, 109.0.5414.123",
+  "reps": 7,
+  "tamano": {
+    "wwwMB": 8.96,
+    "wwwComprimidoMB": 2.64,
+    "wwwArchivos": 110,
+    "jsArchivos": 51,
+    "jsTotalMB": 2.82,
+    "sourceMaps": 53,
+    "sourceMapsMB": 5.83,
+    "apkMB": 10.98,
+    "jsPrincipales": [
+      {
+        "archivo": "chunk-PAVPBMUD.js",
+        "KB": 2309.3
+      },
+      {
+        "archivo": "core-js-BFU4KQSO.js",
+        "KB": 138.7
+      },
+      {
+        "archivo": "home.page-VOTJ4CT5.js",
+        "KB": 99.5
+      },
+      {
+        "archivo": "chunk-ETZFPO3Y.js",
+        "KB": 56.4
+      },
+      {
+        "archivo": "chunk-XTW5DMTN.js",
+        "KB": 32.3
+      },
+      {
+        "archivo": "pwa-camera.entry-T5DIUHOK.js",
+        "KB": 25.7
+      }
+    ]
+  },
+  "arranque": {
+    "totalMs": 1060,
+    "waitMs": 1062,
+    "listaMs": 1304.7,
+    "dclMs": 519.5,
+    "loadMs": 522,
+    "fcpMs": 1231.1,
+    "lcpMs": 1398.1,
+    "tareasRespuestaMs": 1035.8,
+    "arranqueAngularMs": 729.2,
+    "heapUsadoMB": 6.7,
+    "jsRecursos": 33,
+    "jsDescargaMs": 1239.2,
+    "muestras": [
+      {
+        "total": 1323,
+        "espera": 1336,
+        "lista": 1870.5,
+        "fcp": 1806.4,
+        "load": 661.9
+      },
+      {
+        "total": 873,
+        "espera": 874,
+        "lista": 1156.6,
+        "fcp": 1082.6,
+        "load": 472.3
+      },
+      {
+        "total": 911,
+        "espera": 912,
+        "lista": 1297.3,
+        "fcp": 1198.5,
+        "load": 495.4
+      },
+      {
+        "total": 1060,
+        "espera": 1062,
+        "lista": 1668.5,
+        "fcp": 1653.8,
+        "load": 560.7
+      },
+      {
+        "total": 1154,
+        "espera": 1159,
+        "lista": 1718.1,
+        "fcp": 1664.4,
+        "load": 582.8
+      },
+      {
+        "total": 1277,
+        "espera": 1282,
+        "lista": 1161,
+        "fcp": 1101.1,
+        "load": 522
+      },
+      {
+        "total": 868,
+        "espera": 869,
+        "lista": 1304.7,
+        "fcp": 1231.1,
+        "load": 501.9
+      }
+    ]
+  },
+  "memoria": {
+    "appMB": 112.5,
+    "renderMB": 4.7,
+    "totalMB": 117.5,
+    "muestras": [
+      116.4,
+      118.8,
+      118.1,
+      117,
+      116.3,
+      117.7,
+      117.5
+    ]
+  },
+  "fluidez": {
+    "frames": 300,
+    "janky": 6,
+    "jankyPct": 2,
+    "p50": 19,
+    "p90": 20,
+    "p95": 21,
+    "p99": 29,
+    "muestras": [
+      {
+        "frames": 300,
+        "janky": 6,
+        "jankyPct": 2,
+        "p50": 20,
+        "p90": 25,
+        "p95": 26,
+        "p99": 29
+      },
+      {
+        "frames": 303,
+        "janky": 4,
+        "jankyPct": 1.32,
+        "p50": 19,
+        "p90": 20,
+        "p95": 21,
+        "p99": 26
+      },
+      {
+        "frames": 299,
+        "janky": 6,
+        "jankyPct": 2.01,
+        "p50": 19,
+        "p90": 20,
+        "p95": 21,
+        "p99": 31
+      }
+    ]
+  }
+}

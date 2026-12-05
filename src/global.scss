@@ -75,7 +75,7 @@ ion-header ion-toolbar {
   margin-bottom: 10px;
   border: 1px solid rgba(77, 139, 255, 0.25);
   border-radius: 14px;
-  backdrop-filter: blur(12px);
+  // Sin backdrop-filter: con decenas de tareas, un desenfoque por item hace caer los frames al hacer scroll (F9/R1).
 
   // Texto dentro de las tarjetas: azul eléctrico.
   ion-label,

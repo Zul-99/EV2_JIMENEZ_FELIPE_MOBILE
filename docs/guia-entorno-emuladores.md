@@ -450,7 +450,15 @@ cd "C:\Users\Zulan\Documents\ipss\desarrollo mobile\EV2_JIMENEZ_FELIPE_MOBILE"
 npm run build:android
 ```
 
-Este script compila con la configuración `android` (la API queda en `http://10.0.2.2:3000`) y además ejecuta `npx cap sync android`. **No uses `npm run build` para el emulador**: genera la versión de producción, que apunta a una URL de ejemplo.
+Este script compila con la configuración `android` (la API queda en `http://10.0.2.2:3000`) y además ejecuta `npx cap sync android`. Desde la F9 esa configuración está **optimizada** (código minificado, sin source maps, con hash en los nombres, igual que producción) porque es la que mide el rendimiento y la que se instala en el emulador. **No uses `npm run build` para el emulador**: genera la versión de producción, que apunta a una URL de ejemplo.
+
+Si necesitas depurar el JavaScript con nombres legibles y source maps (por ejemplo en `chrome://inspect`, sección 6.8), usa la variante de depuración, que es la configuración que tenía `android` antes de la F9:
+
+```powershell
+npm run build:android:debug
+```
+
+Luego compila el APK como siempre (`cd android; .gradlew.bat assembleDebug`). Para comparar tamaños compila el APK desde cero (`.gradlew.bat clean assembleDebug`): el empaquetado incremental de Gradle deja huecos en el APK y el archivo no encoge aunque se quiten assets.
 
 Verificar que se generó `www` (según `angular.json`, `outputPath.base = "www"`):
 
@@ -536,7 +544,7 @@ Resultado esperado: `package:cl.felipejimenez.tareas`.
 1. Abre Google Chrome en el equipo (de escritorio, no en el emulador).
 2. Escribe `chrome://inspect` en la barra de direcciones.
 3. Con el emulador y la app abiertos, debe aparecer la sección **Remote Target** con el dispositivo (`emulator-5554`) y la app `cl.felipejimenez.tareas`, en estado *Open*.
-4. Pulsa **inspect** para abrir DevTools sobre el WebView (consola, red y elementos).
+4. Pulsa **inspect** para abrir DevTools sobre el WebView (consola, red y elementos). Con la configuración `android` (optimizada) el JavaScript aparece minificado y sin source maps; para verlo legible instala antes el build `npm run build:android:debug` (sección 6.3).
 
 Si no aparece nada: asegúrate de que `adb devices` lista el emulador como `device`, de que la app está abierta en primer plano y de que `chrome://inspect` tiene activado el escaneo de dispositivos (*Discover USB devices* / *Discover network targets*, según la versión de Chrome). Este paso no está confirmado en documentación oficial consultada; compruébalo en la prueba real.
 
