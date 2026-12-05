@@ -1,7 +1,7 @@
-﻿Emulador: Pixel_6 | Android 13 (API 33) | camara trasera: emulated | 2026-12-04T23:11:42
+﻿Emulador: Pixel_6 | Android 13 (API 33) | camara trasera: emulated | 2026-12-04T23:22:25
 npm notice run tareas-e2e@1.0.0 test:e2e
 npm notice run node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.e2e.config.mjs --runInBand
-(node:33848) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(node:20676) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
   console.log
     [Pixel_6] dirección resuelta por el servidor: Virginia Opazo 17, Santiago
@@ -18,17 +18,17 @@ npm notice run node --experimental-vm-modules node_modules/jest/bin/jest.js --co
 
       at specs/tareas.e2e.mjs:125:13
 
-PASS specs/tareas.e2e.mjs (70.402 s)
+PASS specs/tareas.e2e.mjs (71.131 s)
   E2E en Pixel_6
-    √ 1. login y logout con la cuenta demo (7250 ms)
-    √ 2. crear tarea con GPS simulado: muestra ubicación (y dirección si el servidor la resuelve) (17162 ms)
-    √ 3. captura de imagen con la cámara del emulador: aparece la miniatura (9442 ms)
-    √ 4. permiso de ubicación denegado: la tarea se guarda sin ubicación y muestra el aviso (11095 ms)
-    √ 5. sin conexión: tarea pendiente ("Sin conexión") y se sincroniza al volver la red (13408 ms)
-    √ 6. importar tareas desde JSONPlaceholder (2149 ms)
+    √ 1. login y logout con la cuenta demo (7404 ms)
+    √ 2. crear tarea con GPS simulado: muestra ubicación (y dirección si el servidor la resuelve) (17842 ms)
+    √ 3. captura de imagen con la cámara del emulador: aparece la miniatura (9229 ms)
+    √ 4. permiso de ubicación denegado: la tarea se guarda sin ubicación y muestra el aviso (10715 ms)
+    √ 5. sin conexión: tarea pendiente ("Sin conexión") y se sincroniza al volver la red (13608 ms)
+    √ 6. importar tareas desde JSONPlaceholder (1976 ms)
 
 Test Suites: 1 passed, 1 total
 Tests:       6 passed, 6 total
 Snapshots:   0 total
-Time:        70.444 s
+Time:        71.169 s
 Ran all test suites.

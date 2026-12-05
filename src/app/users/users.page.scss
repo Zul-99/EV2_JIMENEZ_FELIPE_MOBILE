@@ -1,9 +1,5 @@
 // El fondo de ciudad y las clases .glass-card / .glass-item están en src/global.scss.
 
-ion-title {
-  color: var(--ion-color-primary-tint);
-}
-
 ion-list {
   background: transparent;
 }
@@ -21,7 +17,7 @@ ion-list {
   justify-content: center;
   width: 44px;
   height: 44px;
-  background: linear-gradient(135deg, var(--ion-color-primary), var(--ion-color-secondary));
+  background: var(--ion-color-secondary);
   border: 2px solid rgba(255, 255, 255, 0.25);
   box-shadow: 0 0 12px rgba(var(--ion-color-secondary-rgb), 0.5);
 
@@ -30,16 +26,6 @@ ion-list {
     font-weight: 700;
     font-size: 1rem;
   }
-}
-
-ion-item h2 {
-  color: var(--ion-color-primary-tint);
-  font-weight: 600;
-}
-
-.empty {
-  color: var(--ion-color-tertiary-tint);
-  text-align: center;
 }
 
 .rol-badge {
@@ -52,6 +38,4 @@ ion-item h2 {
   color: #fff;
 }
 
-.task-count {
-  color: var(--ion-color-tertiary-tint);
-}
+

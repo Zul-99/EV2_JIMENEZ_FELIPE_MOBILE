@@ -35,7 +35,7 @@
         <ion-input data-testid="task-titulo" label="Título" labelPlacement="floating" fill="outline" color="primary" [(ngModel)]="title" [maxlength]="tituloMax" [counter]="true"></ion-input>
       </ion-item>
       <ion-item>
-        <ion-input data-testid="task-descripcion" label="Descripción" labelPlacement="floating" fill="outline" color="secondary" [(ngModel)]="description" [maxlength]="descripcionMax" [counter]="true"></ion-input>
+        <ion-input data-testid="task-descripcion" label="Descripción" labelPlacement="floating" fill="outline" color="primary" [(ngModel)]="description" [maxlength]="descripcionMax" [counter]="true"></ion-input>
       </ion-item>
       <ion-item>
         <ion-select label="Prioridad" labelPlacement="floating" fill="outline" interface="popover"
@@ -74,7 +74,7 @@
   <!-- Lista -->
   <h3 class="section-title">Tareas ({{ tasks.length }})</h3>
   <div class="import-bar">
-    <ion-button data-testid="importar" fill="outline" size="small" class="import-button" (click)="importarTareas()" [disabled]="!enLinea() || importando()">
+    <ion-button data-testid="importar" color="tertiary" size="small" class="import-button" (click)="importarTareas()" [disabled]="!enLinea() || importando()">
       <ion-icon slot="start" name="cloud-download-outline" aria-hidden="true"></ion-icon>
       Importar tareas
     </ion-button>

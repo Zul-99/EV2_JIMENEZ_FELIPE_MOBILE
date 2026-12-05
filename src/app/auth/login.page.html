@@ -26,14 +26,14 @@
       <ion-button data-testid="login-submit" class="add-button" expand="block" type="submit" [disabled]="enviando()">
         @if (enviando()) { <ion-spinner name="dots"></ion-spinner> } @else { Iniciar sesión }
       </ion-button>
-      <ion-button expand="block" fill="outline" routerLink="/register">Crear usuario</ion-button>
+      <ion-button expand="block" color="tertiary" routerLink="/register">Crear usuario</ion-button>
     </form>
 
     @if (cuentaDemo; as demo) {
       <div class="demo-box glass-card">
         <strong>Cuenta de demostración (administrador)</strong>
         <p>{{ demo.email }} · {{ demo.password }}</p>
-        <ion-button size="small" fill="clear" (click)="usarCuentaDemo()">Usar esta cuenta</ion-button>
+        <ion-button size="small" color="tertiary" (click)="usarCuentaDemo()">Usar esta cuenta</ion-button>
       </div>
     }
   </div>

@@ -8,3 +8,4 @@ Medium_Phone_API_37.0 17      OK        01:34
 
 
 
+Pixel_6 re-ejecutado tras aplicar la paleta (6/6 OK, 01:46): ver Pixel_6.xml/.txt

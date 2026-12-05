@@ -1,23 +1,10 @@
 // Los colores vienen de src/theme/variables.scss a través de las variables CSS de Ionic.
 // El fondo de ciudad y las clases .glass-card / .glass-item están en src/global.scss.
 
-ion-title {
-  color: var(--ion-color-primary-tint);
-}
-
 .task-form ion-input {
   --color: var(--ion-text-color);
-  --border-color: rgba(var(--ion-color-tertiary-rgb), 0.6);
+  --border-color: rgba(var(--ion-color-primary-rgb), 0.6);
   margin-bottom: 8px;
-}
-
-.add-button {
-  --background: linear-gradient(135deg, var(--ion-color-primary), var(--ion-color-secondary));
-  --background-activated: var(--ion-color-secondary-shade);
-  --border-radius: 10px;
-  --box-shadow: 0 4px 14px rgba(var(--ion-color-secondary-rgb), 0.35);
-  margin-top: 4px;
-  font-weight: 600;
 }
 
 .task-list {
@@ -27,19 +14,8 @@ ion-title {
 .task-item {
   border-left: 4px solid var(--ion-color-secondary);
 
-  h2 {
-    color: var(--ion-color-primary-tint);
-    font-weight: 600;
-  }
-
-  p {
-    color: rgba(var(--ion-text-color-rgb), 0.7);
-  }
-
   &.empty {
     border-left-color: var(--ion-color-tertiary);
-    color: var(--ion-color-tertiary-tint);
-    text-align: center;
   }
 }
 
@@ -80,14 +56,14 @@ ion-title {
   gap: 4px 8px;
   margin-top: 6px;
   font-size: 0.85rem;
-  color: rgba(var(--ion-text-color-rgb), 0.75);
+  color: var(--app-electric);
 
   ion-icon {
-    color: var(--ion-color-secondary);
+    color: var(--app-electric);
   }
 
   a {
-    color: var(--ion-color-primary);
+    color: var(--app-electric);
     font-weight: 600;
     text-decoration: underline;
     word-break: break-all;
@@ -108,11 +84,6 @@ ion-title {
   padding: 4px 16px 8px;
 }
 
-.greeting {
-  margin: 0 0 12px;
-  color: var(--ion-color-tertiary-tint);
-}
-
 .task-thumb {
   width: 56px;
   height: 56px;
@@ -124,7 +95,7 @@ ion-title {
 .task-prioridad {
   font-weight: 600;
   text-transform: capitalize;
-  &[data-prioridad='alta'] { color: var(--ion-color-danger); }
+  &[data-prioridad='alta'] { color: var(--app-danger-text); }
   &[data-prioridad='baja'] { color: var(--ion-color-success); }
 }
 

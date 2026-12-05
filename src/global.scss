@@ -42,8 +42,8 @@
  * Se usa en las páginas con <ion-content class="city-bg">.
  */
 ion-content.city-bg {
-  // Capa oscura encima de la imagen para que el texto se lea bien.
-  --background: linear-gradient(rgba(4, 10, 32, 0.3), rgba(4, 10, 32, 0.65)),
+  // Capa oscura encima de la imagen: más fuerte arriba (cielo claro) para que los textos blancos se lean.
+  --background: linear-gradient(rgba(4, 10, 32, 0.6), rgba(4, 10, 32, 0.7)),
     url('./assets/cyberpunk.jpg') center / cover no-repeat, #06112b;
 }
 
@@ -56,9 +56,9 @@ ion-header ion-toolbar {
 .glass-card {
   padding: 12px;
   margin-bottom: 20px;
-  border: 1px solid rgba(34, 211, 238, 0.3);
+  border: 1px solid rgba(77, 139, 255, 0.35);
   border-radius: 16px;
-  background: rgba(8, 20, 52, 0.62);
+  background: rgba(8, 20, 52, 0.75);
   backdrop-filter: blur(14px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 
@@ -70,11 +70,62 @@ ion-header ion-toolbar {
 }
 
 .glass-item {
-  --background: rgba(8, 20, 52, 0.68);
+  --background: rgba(8, 20, 52, 0.8);
+  --color: var(--app-electric);
   margin-bottom: 10px;
-  border: 1px solid rgba(34, 211, 238, 0.22);
+  border: 1px solid rgba(77, 139, 255, 0.25);
   border-radius: 14px;
   backdrop-filter: blur(12px);
+
+  // Texto dentro de las tarjetas: azul eléctrico.
+  ion-label,
+  h2,
+  p {
+    color: var(--app-electric);
+  }
+
+  h2 {
+    font-weight: 600;
+  }
+
+  &.empty {
+    text-align: center;
+  }
+}
+
+// Títulos, saludo y textos principales directamente sobre la imagen: blanco con sombra sutil.
+ion-title,
+.auth-title,
+.auth-subtitle,
+.greeting,
+.section-title {
+  color: var(--app-white);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.greeting {
+  margin: 0 0 12px;
+}
+
+// Botón principal (Agregar, Iniciar sesión, Registrarme): morado con texto blanco.
+.add-button {
+  --background: var(--ion-color-secondary);
+  --background-activated: var(--ion-color-secondary-shade);
+  --color: #fff;
+  --border-radius: 10px;
+  --box-shadow: 0 4px 14px rgba(var(--ion-color-secondary-rgb), 0.35);
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+// Toggle "completada": azul #0033FF al activarse, con borde eléctrico para que la pista se distinga de la tarjeta.
+.task-completada {
+  --track-background-checked: var(--ion-color-tertiary);
+  --handle-background-checked: #fff;
+
+  &::part(track) {
+    box-shadow: 0 0 0 1px var(--app-electric);
+  }
 }
 
 .section-title {
@@ -83,7 +134,7 @@ ion-header ion-toolbar {
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.75);
+  color: var(--app-white);
 }
 
 // Clima de cada tarea (home): el SCSS del componente está al límite del presupuesto.
@@ -108,7 +159,7 @@ ion-header ion-toolbar {
   width: 48px;
   height: 48px;
   margin-inline-end: 12px;
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--app-electric);
 }
 
 .aviso-sync {
@@ -130,6 +181,6 @@ ion-header ion-toolbar {
   padding: 1px 8px;
   border-radius: 999px;
   font-size: 0.75rem;
-  border: 1px solid var(--ion-color-secondary);
-  color: var(--ion-color-secondary);
+  border: 1px solid var(--app-electric);
+  color: var(--app-electric);
 }

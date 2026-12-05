@@ -6,10 +6,13 @@ $bg: #0d0d14;
 $surface: #161622;
 $card: #1e1e2e;
 $text: #e4e4ef;
-$blue: #22d3ee; // cian neón
-$purple: #d946ef; // magenta neón
-$indigo: #818cf8;
+// Paleta (docs/evidencia/accesibilidad/contraste.md calcula el contraste de cada par texto/fondo).
+$white: #ffffff;      // títulos, saludo y textos principales sobre la imagen de fondo
+$electric: #4d8bff;   // texto dentro de tarjetas/recuadros, enlaces e iconos (contraste 5,6 sobre la tarjeta)
+$violet: #6633ff;     // fondo del botón principal y acento de tarjetas (con texto blanco: 6,0); NO usar como texto
+$blue: #0033ff;       // fondo de botones secundarios y toggle activo (con texto blanco: 7,2); NO usar como texto
 $danger: #e5484d;
+$danger-text: #ff7a80; // rojo de "Prioridad Alta" (texto): el rojo base no llega a 4,5 en el peor fondo
 
 @function rgb-list($c) {
   @return color.channel($c,"red", $space: rgb), color.channel($c, "green", $space: rgb), color.channel($c, "blue", $space: rgb);
@@ -30,10 +33,14 @@ $danger: #e5484d;
 :root,
 :root.ios,
 :root.md {
-  @include ion-color(primary, $blue, #04131f);
-  @include ion-color(secondary, $purple);
-  @include ion-color(tertiary, $indigo);
+  @include ion-color(primary, $electric, #04131f);
+  @include ion-color(secondary, $violet);
+  @include ion-color(tertiary, $blue);
   @include ion-color(danger, $danger);
+
+  --app-white: #{$white};
+  --app-electric: #{$electric};
+  --app-danger-text: #{$danger-text};
     
   --ion-background-color: #{$bg};
   --ion-background-color-rgb: #{rgb-list($bg)};
