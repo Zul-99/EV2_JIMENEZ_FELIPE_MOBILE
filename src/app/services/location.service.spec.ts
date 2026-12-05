@@ -9,8 +9,8 @@ function posicion(latitude: number, longitude: number, accuracy: number): Positi
 describe('LocationService', () => {
   let service: LocationService;
   let enviar: (pos: Position | null, err?: unknown) => void;
-  let getCurrentPosition: ReturnType<typeof jest.fn<() => Promise<Position>>>;
-  let clearWatch: ReturnType<typeof jest.fn<(opts: { id: string }) => Promise<void>>>;
+  let getCurrentPosition: jest.MockedFunction<() => Promise<Position>>;
+  let clearWatch: jest.MockedFunction<(opts: { id: string }) => Promise<void>>;
 
   beforeEach(() => {
     clearWatch = jest.fn(async (_opts: { id: string }) => undefined);

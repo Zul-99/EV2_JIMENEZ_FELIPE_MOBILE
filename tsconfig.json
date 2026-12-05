@@ -1,6 +1,13 @@
 /* To learn more about this file see: https://angular.io/config/tsconfig. */
 {
   "compileOnSave": false,
+  // Configuración "solución": el editor (Zed, VS Code) usa tsconfig.app.json para el código
+  // de la app y tsconfig.spec.json para las pruebas, así los .spec.ts ven los tipos de Jest.
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.spec.json" }
+  ],
   "compilerOptions": {
     "outDir": "./dist/out-tsc",
     "forceConsistentCasingInFileNames": true,
