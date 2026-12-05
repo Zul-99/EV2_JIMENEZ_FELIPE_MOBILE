@@ -1,12 +1,10 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Preferences } from '@capacitor/preferences';
 import { Observable, firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { Rol, User } from '../models/user';
+import { CLAVE_TOKEN, SECURE_STORE, migrarDesdePreferences } from '../services/secure-store';
 import { TaskCacheService } from '../services/task-cache.service';
-
-const TOKEN_KEY = 'token';
 
 interface RespuestaAuth {
   token: string;
@@ -37,6 +35,7 @@ export function tokenVigente(token: string | null): boolean {
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly cache = inject(TaskCacheService);
+  private readonly store = inject(SECURE_STORE);
 
   readonly token = signal<string | null>(null);
   readonly user = signal<User | null>(null);
@@ -52,8 +51,9 @@ export class AuthService {
   /** Al abrir la app: recupera el token guardado (si sigue vigente) y los datos del usuario. */
   async restore(): Promise<void> {
     let guardado: string | null = null;
+    await migrarDesdePreferences(this.store);
     try {
-      guardado = (await Preferences.get({ key: TOKEN_KEY })).value;
+      guardado = await this.store.get(CLAVE_TOKEN);
     } catch {
       return;
     }
@@ -97,7 +97,7 @@ export class AuthService {
     this.user.set(null);
     this.perfilPendiente.set(false);
     try {
-      await Preferences.remove({ key: TOKEN_KEY });
+      await this.store.remove(CLAVE_TOKEN);
     } catch {
       // Sin almacenamiento disponible: la sesión en memoria ya se cerró.
     }
@@ -108,7 +108,7 @@ export class AuthService {
   private async abrirSesion(peticion: Observable<RespuestaAuth>): Promise<void> {
     const { token, user } = await firstValueFrom(peticion);
     try {
-      await Preferences.set({ key: TOKEN_KEY, value: token });
+      await this.store.set(CLAVE_TOKEN, token);
     } catch {
       // Sin almacenamiento: la sesión dura mientras la app esté abierta.
     }

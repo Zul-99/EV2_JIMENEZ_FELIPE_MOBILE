@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 import cors from 'cors';
 import express from 'express';
+import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { auth, firmarToken, soloAdmin } from './auth.js';
@@ -26,6 +27,10 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
   const app = express();
   app.set('trust proxy', typeof trustProxy === 'string' ? parseTrustProxy(trustProxy) : trustProxy);
   app.disable('x-powered-by');
+  // Cabeceras seguras. La API solo devuelve JSON: la CSP bloquea todo (nada que cargar) y prohíbe que la embeban.
+  app.use(helmet({
+    contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+  }));
   app.use(cors({ origin: corsOrigins }));
   app.use(express.json({ limit: '3mb' })); // las tareas pueden llevar una foto (data URL)
 
@@ -69,9 +74,13 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
   });
 
   app.post('/auth/login', limitarLogin, async (req, res) => {
-    const email = normalizarEmail(req.body?.email);
-    const password = req.body?.password;
-    const user = email && typeof password === 'string'
+    // Solo strings: un objeto (p. ej. {"$gt": ""}) en email o password es una petición mal formada.
+    if (typeof req.body?.email !== 'string' || typeof req.body?.password !== 'string') {
+      return res.status(400).json({ error: 'Correo y contraseña son obligatorios.' });
+    }
+    const email = normalizarEmail(req.body.email);
+    const password = req.body.password;
+    const user = email
       ? await User.findOne({ email }).select('+passwordHash')
       : null;
     // Mensaje genérico: no revela si el correo existe.
@@ -96,7 +105,7 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
       if (!since || Number.isNaN(since.getTime())) {
         return res.status(400).json({ error: 'El parámetro since debe ser una fecha ISO válida.' });
       }
-      filtro.updatedAt = { $gt: since };
+      filtro.updatedAt = mongoose.trusted({ $gt: since }); // since ya es un Date validado
     } else {
       filtro.deletedAt = null; // también cubre tareas antiguas sin el campo
     }
@@ -140,7 +149,7 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
     }
     const candidatas = mapearTodos(todos, limite);
     const existentes = new Set((await Task.find(
-      { userId: req.user.sub, externalId: { $in: candidatas.map((c) => c.externalId) } }, 'externalId')).map((t) => t.externalId));
+      { userId: req.user.sub, externalId: mongoose.trusted({ $in: candidatas.map((c) => c.externalId) }) }, 'externalId')).map((t) => t.externalId));
     const tareas = [];
     let omitidas = 0;
     for (const datos of candidatas) {
@@ -164,7 +173,7 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
     const { editadoEn = new Date(), ...cambios } = value;
     const filtro = { _id: req.params.id, userId: req.user.sub, deletedAt: null };
     const task = await Task.findOneAndUpdate(
-      { ...filtro, $or: [{ editadoEn: null }, { editadoEn: { $lte: editadoEn } }] },
+      { ...filtro, $or: [{ editadoEn: null }, { editadoEn: mongoose.trusted({ $lte: editadoEn }) }] },
       { ...cambios, editadoEn }, { returnDocument: 'after' });
     if (task) return res.json(publicTask(task));
     const vigente = await Task.findOne(filtro);

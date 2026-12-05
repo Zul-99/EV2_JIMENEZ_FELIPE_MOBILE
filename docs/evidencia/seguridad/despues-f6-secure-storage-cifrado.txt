@@ -1,0 +1,14 @@
+﻿DESPUES DE F6 (misma instalación, actualizada sin desinstalar)
+
+1) Preferences (CapacitorStorage.xml) - ya no tiene token ni caché:
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map />
+
+2) Secure storage (WSSecureStorageSharedPreferences.xml) - valores cifrados con Android Keystore (recortados a 60 caracteres):
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="capacitor-storage_token">14K6FSowBult9D1tCyEMFCn4eFxGIA/3fcMom0mTNQuYV1I06soC0P+meDQa...</string>
+    <string name="capacitor-storage_eva3.tareas.6b12eb71a20a61c54e88f495">Uc9O1zTkLWLoaXaSAUxf3JKDkKJC5uW1Gc8sLab2zZDAz4hbm0rh7p3Sh5//...</string>
+</map>
+
+3) Lineas en Logcat con 'eyJ' o 'Capacitor/Console' tras abrir la app: 0

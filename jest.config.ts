@@ -12,7 +12,7 @@ const config: Config = {
   },
   testMatch: ['<rootDir>/src/**/*.spec.ts'],
   transformIgnorePatterns: [
-    'node_modules/(?!.*\\.mjs$|@ionic|@stencil|ionicons|@capacitor|@angular|rxjs|tslib)',
+    'node_modules/(?!.*\\.mjs$|@ionic|@stencil|ionicons|@capacitor|@aparajita|@angular|rxjs|tslib)',
   ],
 };
 

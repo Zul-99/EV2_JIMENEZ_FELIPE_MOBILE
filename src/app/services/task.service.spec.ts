@@ -1,12 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Preferences } from '@capacitor/preferences';
 import { environment } from '../../environments/environment';
 import { AuthService } from '../auth/auth.service';
 import { Task } from '../models/task';
 import { waitFor } from '../testing/wait-for';
 import { APP_LIFECYCLE, AppLifecycleApi, NETWORK, NetworkApi } from './connectivity.service';
+import { SECURE_STORE } from './secure-store';
 import { TaskCacheService } from './task-cache.service';
 import { INTERVALO_SYNC, TaskService, nuevoClientId } from './task.service';
 
@@ -119,7 +119,7 @@ describe('TaskService (con caché y sincronización)', () => {
     it('caches the tasks without photos and marks the ones that had one', async () => {
       await entrarConRed([tarea('1', 'Con foto', { foto: { url: FOTO } }), tarea('2', 'Sin foto')]);
       await waitFor(async () => expect(await cache.get('u1')).not.toBeNull());
-      const crudo = (await Preferences.get({ key: 'eva3.tareas.u1' })).value!;
+      const crudo = (await TestBed.inject(SECURE_STORE).get('eva3.tareas.u1'))!;
       expect(crudo).not.toContain('data:image');
       const guardado = (await cache.get('u1'))!;
       expect(guardado.tareas[0]).toMatchObject({ id: '1', tieneFoto: true });
@@ -166,7 +166,7 @@ describe('TaskService (con caché y sincronización)', () => {
       await vaciarMicrotareas();
       expect(await cache.get('u1')).toBeNull();
       expect(await cache.get('u2')).toBeNull();
-      expect((await Preferences.keys()).keys.filter(k => k.startsWith('eva3.'))).toEqual([]);
+      expect((await TestBed.inject(SECURE_STORE).keys()).filter(k => k.startsWith('eva3.'))).toEqual([]);
       expect(service.pendientes()).toBe(0);
     });
   });

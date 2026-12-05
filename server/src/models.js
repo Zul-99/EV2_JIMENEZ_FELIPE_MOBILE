@@ -3,6 +3,12 @@ import { CLIENT_ID_MAX, DESCRIPCION_MAX, EMAIL_MAX, NOMBRE_MAX, ORIGENES, PRIORI
 
 const { Schema } = mongoose;
 
+// Defensa contra inyección NoSQL: un filtro con operadores ($gt, $ne...) que venga del cliente se vuelve
+// un $eq inofensivo. Los operadores propios del servidor se marcan con mongoose.trusted() (ver app.js).
+// strictQuery ignora en los filtros los campos que no están en el esquema.
+mongoose.set('sanitizeFilter', true);
+mongoose.set('strictQuery', true);
+
 const userSchema = new Schema({
   nombre: { type: String, required: true, maxlength: NOMBRE_MAX },
   email: { type: String, required: true, unique: true, lowercase: true, maxlength: EMAIL_MAX },

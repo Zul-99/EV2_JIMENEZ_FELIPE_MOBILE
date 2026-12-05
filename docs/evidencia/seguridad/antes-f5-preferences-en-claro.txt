@@ -1,0 +1,5 @@
+﻿<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="eva3.tareas.6b12eb71a20a61c54e88f495">{&quot;tareas&quot;:[ ...(tareas en texto plano, recortado)
+    <string name="token">eyJ...(JWT EN TEXTO PLANO, recortado)</string>
+</map>

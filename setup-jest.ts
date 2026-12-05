@@ -1,4 +1,7 @@
+import { TestBed } from '@angular/core/testing';
 import { setupZonelessTestEnv } from 'jest-preset-angular/setup-env/zoneless';
+import { SECURE_STORE } from './src/app/services/secure-store';
+import { SecureStoreFalso } from './src/app/testing/secure-store-fake';
 
 setupZonelessTestEnv();
 
@@ -21,4 +24,6 @@ if (!window.matchMedia) {
 // en jsdom, y un token de un test no debe aparecer en el siguiente.
 beforeEach(() => {
   localStorage.clear();
+  // Almacenamiento seguro en memoria (el plugin real necesita Android). Un test puede reemplazarlo con su propio provider.
+  TestBed.configureTestingModule({ providers: [{ provide: SECURE_STORE, useValue: new SecureStoreFalso() }] });
 });

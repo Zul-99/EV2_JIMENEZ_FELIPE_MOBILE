@@ -4,6 +4,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Preferences } from '@capacitor/preferences';
+import { SECURE_STORE } from '../services/secure-store';
+import { SecureStoreFalso } from '../testing/secure-store-fake';
 import { environment } from '../../environments/environment';
 import { AuthService, leerRol, tokenVigente } from './auth.service';
 import { authInterceptor } from './auth.interceptor';
@@ -20,12 +22,14 @@ const usuario = { id: 'u1', nombre: 'Ana', email: 'ana@correo.cl', rol: 'user' a
 describe('AuthService', () => {
   let auth: AuthService;
   let http: HttpTestingController;
+  let seguro: SecureStoreFalso;
 
   beforeEach(async () => {
     await Preferences.clear();
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting()],
     });
+    seguro = TestBed.inject(SECURE_STORE) as SecureStoreFalso;
     auth = TestBed.inject(AuthService);
     http = TestBed.inject(HttpTestingController);
   });
@@ -51,7 +55,10 @@ describe('AuthService', () => {
     expect(auth.rol()).toBe('user');
     expect(auth.isAdmin()).toBe(false);
     expect(auth.user()?.nombre).toBe('Ana');
-    expect((await Preferences.get({ key: 'token' })).value).toBe(token);
+    expect(seguro.datos.get('token')).toBe(token);
+    // El token no queda en claro ni en Preferences ni en localStorage.
+    expect((await Preferences.get({ key: 'token' })).value).toBeNull();
+    expect(JSON.stringify({ ...localStorage })).not.toContain(token);
   });
 
   it('registers a user and opens the session', async () => {
@@ -73,16 +80,16 @@ describe('AuthService', () => {
   });
 
   it('logout clears the token from memory and from Preferences', async () => {
-    await Preferences.set({ key: 'token', value: 'x' });
+    await seguro.set('token', 'x');
     auth.token.set('x');
     await auth.logout();
     expect(auth.isLoggedIn()).toBe(false);
-    expect((await Preferences.get({ key: 'token' })).value).toBeNull();
+    expect(seguro.datos.has('token')).toBe(false);
   });
 
   it('restores a valid saved session and drops an expired one', async () => {
     const vigente = jwtFalso({ sub: 'u1', rol: 'user', exp: enUnaHora() });
-    await Preferences.set({ key: 'token', value: vigente });
+    await seguro.set('token', vigente);
     const restaurando = auth.restore();
     await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`).flush(usuario));
     await restaurando;
@@ -90,16 +97,44 @@ describe('AuthService', () => {
     expect(auth.user()?.email).toBe('ana@correo.cl');
 
     await auth.logout();
-    await Preferences.set({ key: 'token', value: jwtFalso({ sub: 'u1', rol: 'user', exp: 1 }) });
+    await seguro.set('token', jwtFalso({ sub: 'u1', rol: 'user', exp: 1 }));
     await auth.restore();
     expect(auth.isLoggedIn()).toBe(false);
-    expect((await Preferences.get({ key: 'token' })).value).toBeNull();
+    expect(seguro.datos.has('token')).toBe(false);
+  });
+
+  it('logout clears the token and the offline cache from secure storage', async () => {
+    await seguro.set('token', 'x');
+    await seguro.set('eva3.tareas.u1', '{"tareas":[],"cola":[]}');
+    await auth.logout();
+    expect([...seguro.datos.keys()]).toEqual([]);
+  });
+
+  it('migrates the token and cache left in Preferences to secure storage and deletes them from Preferences', async () => {
+    const vigente = jwtFalso({ sub: 'u1', rol: 'user', exp: enUnaHora() });
+    await Preferences.set({ key: 'token', value: vigente });
+    await Preferences.set({ key: 'eva3.tareas.u1', value: '{"tareas":[],"cola":[]}' });
+    await Preferences.set({ key: 'otra.clave', value: 'se queda' });
+    const restaurando = auth.restore();
+    await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`).flush(usuario));
+    await restaurando;
+    expect(auth.token()).toBe(vigente);
+    expect(seguro.datos.get('token')).toBe(vigente);
+    expect(seguro.datos.get('eva3.tareas.u1')).toBe('{"tareas":[],"cola":[]}');
+    expect((await Preferences.keys()).keys).toEqual(['otra.clave']);
+  });
+
+  it('keeps the old Preferences key when it cannot be written to secure storage', async () => {
+    await Preferences.set({ key: 'token', value: 'viejo' });
+    jest.spyOn(seguro, 'set').mockRejectedValue(new Error('keystore'));
+    await auth.restore();
+    expect((await Preferences.get({ key: 'token' })).value).toBe('viejo');
   });
 
   it('closes the session when /auth/me answers 401 while restoring', async () => {
     const navegar = jest.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const vigente = jwtFalso({ sub: 'u1', rol: 'user', exp: enUnaHora() });
-    await Preferences.set({ key: 'token', value: vigente });
+    await seguro.set('token', vigente);
     const restaurando = auth.restore();
     await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`)
       .flush({ error: 'x' }, { status: 401, statusText: 'Unauthorized' }));
@@ -107,12 +142,12 @@ describe('AuthService', () => {
     await waitFor(() => expect(navegar).toHaveBeenCalled());
     expect(auth.isLoggedIn()).toBe(false);
     expect(auth.perfilPendiente()).toBe(false);
-    expect((await Preferences.get({ key: 'token' })).value).toBeNull();
+    expect(seguro.datos.has('token')).toBe(false);
   });
 
   it('keeps the session as "profile pending" when /auth/me fails by network or 5xx, and retries later', async () => {
     const vigente = jwtFalso({ sub: 'u1', rol: 'user', exp: enUnaHora() });
-    await Preferences.set({ key: 'token', value: vigente });
+    await seguro.set('token', vigente);
     const restaurando = auth.restore();
     await waitFor(() => http.expectOne(`${environment.apiUrl}/auth/me`)
       .flush({}, { status: 503, statusText: 'Service Unavailable' }));

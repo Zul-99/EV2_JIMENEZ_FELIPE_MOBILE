@@ -1,6 +1,6 @@
-import { Injectable } from '@angular/core';
-import { Preferences } from '@capacitor/preferences';
+import { Injectable, inject } from '@angular/core';
 import { Task } from '../models/task';
+import { PREFIJO_CACHE, SECURE_STORE } from './secure-store';
 
 /** Operación pendiente de enviar a la API (se guarda en la cola persistida). */
 export type Operacion =
@@ -31,14 +31,11 @@ export interface EstadoCache {
   cola: Operacion[];
 }
 
-const PREFIJO = 'eva3.tareas.';
-
 /**
  * Caché local de las tareas para usar la app sin conexión.
  *
- * Usa `@capacitor/preferences` (SharedPreferences en Android, localStorage en el navegador). Es la misma
- * API que ya usa AuthService para el token, así que no hay que añadir otro plugin; y todo el acceso al
- * almacenamiento está aquí, para poder cambiarlo (p. ej. a almacenamiento seguro) sin tocar el resto.
+ * Se guarda en almacenamiento seguro (SECURE_STORE: cifrado con Android Keystore; en el navegador no hay
+ * cifrado real). Las tareas y la cola son datos personales, por eso no van en Preferences en claro.
  *
  * - Una clave por usuario (`eva3.tareas.<id>`): otro usuario del mismo dispositivo no ve tareas ajenas.
  * - NO guarda fotos (data URL pesadas): las tareas con foto quedan con `tieneFoto: true`, y las
@@ -47,11 +44,12 @@ const PREFIJO = 'eva3.tareas.';
  */
 @Injectable({ providedIn: 'root' })
 export class TaskCacheService {
+  private readonly store = inject(SECURE_STORE);
   private escritura: Promise<unknown> = Promise.resolve();
 
   async get(userId: string): Promise<EstadoCache | null> {
     try {
-      const { value } = await Preferences.get({ key: PREFIJO + userId });
+      const value = await this.store.get(PREFIJO_CACHE + userId);
       if (!value) return null;
       const estado = JSON.parse(value) as Partial<EstadoCache>;
       return {
@@ -73,14 +71,14 @@ export class TaskCacheService {
         return op;
       }),
     };
-    return this.encadenar(() => Preferences.set({ key: PREFIJO + userId, value: JSON.stringify(limpio) }));
+    return this.encadenar(() => this.store.set(PREFIJO_CACHE + userId, JSON.stringify(limpio)));
   }
 
   /** Borra la caché y la cola de todos los usuarios (cierre de sesión). */
   clear(): Promise<void> {
     return this.encadenar(async () => {
-      const { keys } = await Preferences.keys();
-      await Promise.all(keys.filter(k => k.startsWith(PREFIJO)).map(key => Preferences.remove({ key })));
+      const keys = await this.store.keys();
+      await Promise.all(keys.filter(k => k.startsWith(PREFIJO_CACHE)).map(key => this.store.remove(key)));
     });
   }
 
