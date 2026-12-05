@@ -4,6 +4,52 @@ Historial de versiones del proyecto. La descripción actual está en [README.md]
 
 ---
 
+## v3: EVU3 (emuladores, offline, seguridad y pruebas)
+
+### Añadido
+
+- **Emuladores en cuatro versiones de Android**: Pixel 4 (API 30), Pixel 6 (API 33), Pixel 8 Pro (API 35) y Medium Phone (API 37), con imagen x86_64. Guía de preparación en `docs/guia-entorno-emuladores.md`.
+- **Pruebas E2E con Appium 4** (UiAutomator2 + WebdriverIO desde Jest) en `e2e/`: 6 casos por emulador (login y logout, tarea con GPS, foto con cámara, permiso denegado, sin conexión con sincronización, importación). Matriz con `npm run e2e:matriz`. Resultado: 6/6 en los cuatro AVD.
+- **Enriquecimiento de tareas** (F3): al crear una tarea, la API consulta el clima de Open-Meteo y la dirección de Nominatim en paralelo, con timeout de 3 s. Es de mejor esfuerzo: si un servicio no responde, la tarea se guarda igual. Variable `ENRIQUECER` para desactivarlo.
+- **Modo sin conexión** (F4): caché local por usuario, cifrada, y cola de cambios con reintentos. Cada alta lleva un `clientId` para que reintentar no duplique. La app sincroniza cada 30 s, al reanudar y al volver la red. `GET /tasks?since=<ISO>` devuelve los cambios desde una fecha, con borrado lógico.
+- **Importar tareas de ejemplo** (F5): `POST /tasks/import` trae tareas de JSONPlaceholder (`/todos`), hasta 20 por vez y sin duplicados.
+- **Almacenamiento cifrado** (F6): token y caché en Android Keystore con `@aparajita/capacitor-secure-storage`, con migración automática desde Preferences.
+- **Auditoría de seguridad** (F7): escaneo activo con OWASP ZAP, análisis estático con MobSF y pentest manual con curl. Reportes en `docs/evidencia/seguridad/`.
+- **Paleta nueva con contraste WCAG AA** (F8): los textos cumplen 4,5:1 y los componentes de interfaz 3:1. Medición en `docs/evidencia/accesibilidad/contraste.md`.
+
+### Cambiado
+
+- **Pruebas con Jest** (F1): Jest 30 reemplaza a Vitest. La app usa jest-preset-angular 17 y la API usa Jest con soporte ESM. Cifras actuales: 134 pruebas en la app (10 suites), 109 en la API (4 suites) y 6 E2E por emulador.
+- **Helmet con CSP** y `sanitizeFilter` y `strictQuery` en Mongoose (F6).
+- **Límites de intentos** también en registro e importación (F6).
+- **`network_security_config.xml`**: HTTP en claro solo hacia `10.0.2.2` y `localhost`. Se quitó `cleartext: true` de `capacitor.config.ts`.
+- **Build `android` optimizado** (F9): minificado, sin source maps y con hash en los nombres. La versión con depuración queda en `npm run build:android:debug`.
+- **Arranque sin bloqueo** (F9): `AuthService.restore()` ya no espera `GET /auth/me` antes de mostrar la pantalla. Si el token ya no sirve, el interceptor lleva al login.
+- **Barra de estado** (B6): estilo `DARK` con `insetsHandling: 'native'` y fondo oscuro de la ventana.
+- **Rutas inexistentes** responden JSON 404 `{"error":"Ruta no encontrada"}` en vez de la página HTML de Express (hallazgo ZAP).
+- **Login con objeto en el correo** (`{"$gt": ""}`) responde 400 y no 401 (prueba de seguridad).
+
+### Corregido
+
+- **B1, pantalla oscura en API 30**: `??=` no lo soporta el WebView 83. Se actualizó Android System WebView a la versión 139.
+- **B2, WebView no se instalaba en API 30**: el AVD usaba una imagen x86 de 32 bits. Se cambió a la imagen x86_64.
+- **B3, cierres del emulador**: errores de gfxstream (`glFenceSync`, `Failed to create EGL fence sync`). Se usa `hw.gpu.mode=swiftshader_indirect` y 3 GB de RAM.
+- **B4, clima y ubicación ausentes**: la API corría con código anterior. Se usa `npm run dev` (`node --watch`) y se reinstala la app.
+- **B5, JWT visible en Logcat**: Capacitor imprimía el token. Se fijó `loggingBehavior: 'none'` y se guarda cifrado. Logcat ya no registra el token.
+- **B6, barra de estado ilegible en API 37**: la hora y los iconos seguían el tema claro del sistema sobre fondo oscuro.
+- **B7/R1, arranque lento y APK inflado**: el build optimizado reduce la web dentro del APK 83 % (8,96 a 1,51 MiB) y quita los source maps. El arranque mejora sobre todo al no bloquear la primera pantalla con `/auth/me`.
+
+### Limitaciones conocidas
+
+- Sin conexión no se puede iniciar sesión la primera vez.
+- Al cerrar sesión se pierden los cambios pendientes de sincronizar.
+- Una foto de tarea creada sin conexión se pierde si la app se cierra antes de subirla.
+- El JWT no se puede revocar antes de 1 hora.
+- En la versión web no hay cifrado real del almacenamiento local.
+- Las pruebas E2E y las mediciones de rendimiento son de emuladores. El celular real no tiene suite automatizada.
+
+---
+
 ## v2: cuentas, sesiones seguras y base de datos
 
 ### Añadido

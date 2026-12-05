@@ -112,9 +112,11 @@ Repite para cada fila de la tabla:
 
 | Nombre sugerido | Dispositivo | Imagen (API) | Cámara trasera | Cámara frontal | RAM |
 |---|---|---|---|---|---|
-| `Pixel_4` | Pixel 4 | Android 11 (API 30), **Google Play** x86_64 | VirtualScene | Emulated | 2048 MB |
-| `Pixel_6` | Pixel 6 | Android 13 (API 33), **Google Play** x86_64 | VirtualScene | Emulated | 2048 MB |
+| `Pixel_4` | Pixel 4 | Android 11 (API 30), **Google Play** x86_64 | VirtualScene | Emulated | 3072 MB (ver B3) |
+| `Pixel_6` | Pixel 6 | Android 13 (API 33), **Google APIs** x86_64 (se usó esta; Google Play también sirve) | VirtualScene | Emulated | 2048 MB |
 | `Pixel_8_Pro` | Pixel 8 Pro | Android 15 (API 35), **Google Play** x86_64 | VirtualScene | Emulated | 2048 MB |
+
+> En este PC la cámara VirtualScene se congela; las pruebas E2E arrancan el emulador con `-camera-back emulated` (lo hace `scripts/e2e-matriz.ps1`).
 
 Pasos para cada uno:
 

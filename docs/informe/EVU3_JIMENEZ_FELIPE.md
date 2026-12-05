@@ -1,11 +1,3 @@
-<!--
-BORRADOR EVU3 (no entregar tal cual: pasar a Word con la plantilla institucional).
-Conteo estimado de palabras por página (texto corrido; tablas y figuras cuentan como espacio):
-P1 ~190 (portada + introducción) | P2 ~190 (texto + Tabla 1) | P3 ~250 (fichas B1-B5 + Figuras 1-2) | P4 ~210 (texto + Tabla 2) | P5 ~240 (Tabla 3 + seguridad + Figura 3) | P6 ~300 (conclusiones + bibliografía)
-Total estimado: ~1.380 palabras de texto más 3 tablas y 3 figuras. Límite: 6 páginas, incluidas portada y bibliografía.
-Las decisiones tomadas y los pendientes están en el anexo al final del archivo.
--->
-
 [LOGO INSTITUCIONAL: se incorpora desde la plantilla]
 
 **Instituto Profesional San Sebastián**
@@ -17,159 +9,119 @@ Evaluación Sumativa Unidad 3
 **Docente:** Barbara Walker
 **Estudiante:** Felipe Jimenez
 **Fecha:** diciembre de 2026
+**Código:** https://github.com/Zul-99/EV2_JIMENEZ_FELIPE_MOBILE (rama por defecto). Instrucciones en `README.md` y `docs/guia-entorno-emuladores.md`.
 
 ## 1. Introducción
 
-Este informe documenta la configuración de emuladores, la depuración y las pruebas automatizadas de una aplicación híbrida de gestión de tareas. La aplicación usa Ionic 9, Angular 22.2.3 y Capacitor 8.5.3, y se conecta a una API con Node.js, Express 5 y MongoDB (Mongoose). El paquete Android es `cl.felipejimenez.tareas`.
+Este informe documenta la configuración de emuladores Android, la depuración y las pruebas automatizadas de una aplicación híbrida de tareas. La aplicación usa Ionic 9, Angular 22.2.3 y Capacitor 8.5.3, y se conecta a una API con Node.js, Express 5 y MongoDB (Mongoose). El paquete Android es `cl.felipejimenez.tareas`.
 
-Se abordan los tres criterios de la pauta: (1) configuración de emuladores en distintas versiones de Android, (2) depuración para identificar y resolver errores, y (3) pruebas automatizadas en emuladores. Como requisitos ampliados se incluyen funcionalidades nuevas y una revisión de seguridad. El trabajo se limita a Android, porque iOS no se puede compilar desde Windows. El detalle técnico está en el repositorio entregado (ver docs/guia-entorno-emuladores.md en el código entregado).
+Se abordan los tres criterios de la pauta: (1) configuración de emuladores en distintas versiones de Android, (2) depuración que mejora la estabilidad y el rendimiento, y (3) pruebas automatizadas en emuladores. Como requisitos ampliados se incluyen funciones nuevas (modo sin conexión, clima y dirección, importación) y una revisión de seguridad. El trabajo se limita a Android, porque iOS no se puede compilar desde Windows.
 
-<!-- PAGINA 2 -->
 ## 2. Configuración de emuladores
 
-Se crearon cuatro Android Virtual Devices (AVD) en Android Studio, con distintas versiones de Android y tipos de imagen. Con ello no se depende de un único comportamiento del sistema (Tabla 1).
+Se crearon cuatro Android Virtual Devices (AVD) con versiones de Android distintas, con imágenes Google Play y Google APIs, todas de arquitectura x86_64. Además se usó un celular físico (Tabla 1). Los cuatro AVD ejecutan la misma suite E2E, así que el resultado no depende de una sola versión del sistema.
 
 **Tabla 1.** Emuladores y dispositivos de prueba
 
-| Dispositivo | Android (API) | Imagen | Estado |
-|---|---|---|---|
-| Pixel 4 | 11 (API 30) | Google Play, x86_64 | Probado; errores B1 a B3 resueltos |
-| Pixel 6 | 13 (API 33) | Google APIs, x86_64 | [PENDIENTE: resultados de escenarios] |
-| Pixel 8 Pro | 15 (API 35) | Google Play, x86_64 | [PENDIENTE: resultados de escenarios] |
-| Medium Phone | API 37 | [PENDIENTE: imagen] | [PENDIENTE: resultados] |
-| Celular real (OnePlus) | [PENDIENTE: versión] | Físico | GPS real mediante adb reverse |
+| Dispositivo | Android (API) | Imagen | Suite E2E (6 casos) | Observación |
+|---|---|---|---|---|
+| Pixel 4 | 11 (API 30) | Google Play, x86_64 | 6/6 | Errores B1 a B3 resueltos |
+| Pixel 6 | 13 (API 33) | Google APIs, x86_64 | 6/6 | Build de rendimiento (sección 3) |
+| Pixel 8 Pro | 15 (API 35) | Google Play, x86_64 | 6/6 | |
+| Medium Phone | 17 (API 37) | Google Play, x86_64 | 6/6 | Error B6 (barra de estado) |
+| OnePlus CPH2611 | Android 16 | Físico | Pruebas manuales con GPS real (adb reverse) | Sin suite automatizada |
 
-La API se alcanza desde el emulador en `http://10.0.2.2:3000`, con la configuración "android" y el script `npm run build:android`. En el celular real se usó `adb reverse`.
+La API se alcanza desde el emulador en `http://10.0.2.2:3000` con `npm run build:android`. En el celular se usa `adb reverse tcp:3000 tcp:3000`. Escenarios aplicados: ubicación simulada (el emulador reporta Mountain View por defecto, así que se fijaron coordenadas de Santiago), modo avión para probar la sincronización, permiso de ubicación denegado y foto con la cámara del emulador. Para la cámara se usa el modo `emulated`, porque con `virtualscene` la foto nunca se completaba en este equipo.
 
-Escenarios aplicados:
-
-- **Ubicación:** GPS simulado desde Extended Controls o con `adb emu geo fix`. Por defecto el emulador reporta Mountain View (California), por lo que se fijaron coordenadas de Santiago.
-- **Sin conexión:** modo avión, para probar el almacenamiento local y la sincronización posterior.
-- **Permisos:** concesión y denegación de ubicación y cámara. Sin permiso de ubicación, la tarea se guarda sin ubicación y se avisa al usuario (F2).
-- **Cámara:** cámara virtual del emulador para adjuntar fotografías.
-
-El plan es ejecutar esta batería en cada versión de Android. Los resultados de Pixel 6, Pixel 8 Pro y Medium Phone siguen pendientes.
-
-<!-- PAGINA 3 -->
 ## 3. Depuración con emuladores
 
-Se usaron Logcat (`adb logcat`) para errores de ejecución, `chrome://inspect` para la consola y el DOM del WebView, `adb` (screencap, shell y run-as para revisar el almacenamiento) y Extended Controls. Desde F6, `chrome://inspect` es la vía principal, porque Logcat ya no muestra la consola. El Android Studio Profiler se reserva para medir rendimiento (F9, pendiente).
+Se usaron Logcat (`adb logcat`), `chrome://inspect` para la consola y el DOM del WebView, adb (screencap, shell y run-as) y Extended Controls. Para medir rendimiento se usó el protocolo de depuración del WebView (equivalente a `chrome://inspect`), junto con `am start -W`, `dumpsys meminfo` y `dumpsys gfxinfo`.
 
-**B1. Pantalla oscura en Android 11 (Pixel 4, API 30).** Logcat registró `Uncaught SyntaxError: Unexpected token '='` en `chunk-JMCUGNV3.js`, línea 703, correspondiente a `globalThis.devtoolsFormatters ??= []`. El WebView 83 (2020) no soporta el operador `??=`, disponible desde Chrome 85. El proyecto declara Chrome 107 o superior en `.browserslistrc`, por lo que, según la configuración, el compilador no transformó esa sintaxis (inferencia). **Solución:** actualizar Android System WebView a la versión 139.
+**B1. Pantalla oscura en Android 11 (Pixel 4, API 30).** Logcat registró `Uncaught SyntaxError: Unexpected token '='`, en el operador `??=` de `globalThis.devtoolsFormatters ??= []`. El WebView 83 (2020) no lo soporta. La configuración de compilación no transformó esa sintaxis (inferencia a partir de `.browserslistrc`, sin verificar en el código generado). **Solución:** actualizar Android System WebView a la versión 139 (Figura 1).
 
-**B2. Actualización del WebView bloqueada.** Play Store mostraba "Can't install Android System WebView" y se detenía en 76 %. El AVD usaba una imagen x86 de 32 bits (`abi.type=x86`), y Play ya no distribuye esas versiones para 32 bits. **Solución:** apuntar el AVD a la imagen x86_64 de API 30 y arrancar con `-wipe-data`.
+**B2. Actualización del WebView bloqueada.** Play Store se detenía en 76 % con el mensaje de instalación fallida. El AVD usaba una imagen x86 de 32 bits (`abi.type=x86`), que Play ya no distribuye para esa versión. **Solución:** usar la imagen x86_64 de API 30.
 
-**B3. Cierres inesperados del emulador (estabilidad).** El emulador se cerraba solo, y su log repetía errores de gfxstream ("glFenceSync invalid GLESv2 context version", "Failed to create EGL fence sync"). **Solución:** renderizado por software (`hw.gpu.mode=swiftshader_indirect`) y RAM de 2 a 3 GB. Desde entonces el emulador se mantuvo estable.
+**B3. Cierres inesperados del emulador.** El log repetía errores del renderizado gfxstream: 1139 líneas de `glFenceSync` y `glDeleteSync` ("invalid GLESv2 context version") y 567 de "Failed to create EGL fence sync". **Solución:** `hw.gpu.mode=swiftshader_indirect` y RAM de 2048 a 3072 MB. Con esa configuración, las cuatro ejecuciones de la matriz terminaron sin cierres del emulador.
 
-**B4. Clima y ubicación ausentes (código desactualizado).** El servidor llevaba horas en ejecución con código anterior (`node` sin `--watch`), y la app instalada también era previa. Se detectó revisando la hora de inicio del proceso y los documentos en MongoDB. **Solución:** `npm run dev` (node --watch) y reinstalar la app.
+**B4. Clima y ubicación ausentes.** El servidor llevaba horas en marcha con código anterior (`node` sin recarga), y la app instalada también era previa. Se detectó al revisar la hora de inicio del proceso y los documentos guardados en MongoDB. **Solución:** `npm run dev` (`node --watch`) y reinstalar la app.
 
-**B5. Token JWT visible en Logcat (seguridad).** En builds debug, Capacitor imprimía el JWT completo leído desde Preferences. **Solución en F6:** `loggingBehavior 'none'` y almacenamiento cifrado. Después del cambio, Logcat no registra el token (0 líneas). Evidencia: docs/evidencia/seguridad/antes-f5-preferences-en-claro.txt y docs/evidencia/seguridad/despues-f6-secure-storage-cifrado.txt.
+**B5. Token JWT visible en Logcat (seguridad).** En builds de depuración, Capacitor imprimía el JWT leído desde Preferences. **Solución:** `loggingBehavior: 'none'` y almacenamiento cifrado. Después del cambio, Logcat no muestra el token (0 líneas). Evidencia: `docs/evidencia/seguridad/antes-f5-preferences-en-claro.txt` y `despues-f6-secure-storage-cifrado.txt`.
 
-![Figura 1. Pantalla oscura en Pixel 4, API 30, antes de actualizar el WebView (B1)](../evidencia/depuracion/bug1-api30-pantalla-oscura.png)
+**B6. Barra de estado ilegible en API 37 (Medium Phone).** La hora y los iconos se veían casi sin contraste sobre la barra superior de la app. Desde Android 15 (`targetSdkVersion` 35 o superior) la app se dibuja bajo las barras del sistema, y la barra seguía el tema claro del sistema mientras la app usa siempre tema oscuro. Con el protocolo de depuración del WebView se comprobó que el layout era correcto, así que el problema era de contraste. **Solución:** estilo `DARK` de SystemBars, `insetsHandling: 'native'` y fondo oscuro de la ventana, que evita la regresión en API 33 (WebView 109) (Figura 2).
 
-![Figura 2. Misma app tras actualizar Android System WebView a la versión 139 (B1)](../evidencia/depuracion/bug1-api30-despues-webview139.png)
+**Efecto en estabilidad y rendimiento.** B1 y B3 impedían usar la app en el emulador, y su solución es la mejora de estabilidad del trabajo. La medición de rendimiento se hizo antes y después de la fase F9, con dos rondas por configuración, emulador recién arrancado y orden invertido entre rondas (Tabla 2).
 
-**Efecto en estabilidad y rendimiento.** B1 y B3 impedían usar la aplicación, y su solución es la mejora de estabilidad de este trabajo, verificada de forma cualitativa. La mejora de rendimiento no está medida: [PENDIENTE F9: métricas previstas de arranque, memoria y CPU, antes y después].
+**Tabla 2.** Rendimiento antes y después (promedio de las medianas de dos rondas)
 
-<!-- PAGINA 4 -->
+| Métrica | Antes | Después | Cambio |
+|---|---|---|---|
+| Web dentro del APK, sin comprimir (Pixel 6) | 8,96 MiB | 1,51 MiB | -83 % |
+| APK debug, compilación limpia (Pixel 6) | 10,98 MiB | 8,98 MiB | -18 % |
+| First Contentful Paint (Pixel 6) | 1394 ms | 685 ms | -51 % |
+| Hasta ver la lista de tareas (Pixel 6) | 1468 ms | 1031 ms | -30 % |
+| Tiempo de frame p99 al hacer scroll (Pixel 6) | 30,5 ms | 22 ms | -28 % |
+| Memoria total PSS (Pixel 6) | 118,4 MiB | 117,9 MiB | -0,4 % |
+| First Contentful Paint (Pixel 4) | 808 ms | 670 ms | -17 % |
+| Frames lentos al hacer scroll (Pixel 4) | 91 % | 57 % | -37 % |
+
+**Lectura de los resultados.** La optimización del build, por sí sola, no acortó el arranque (FCP +6 % en la prueba aislada, dentro del ruido). Su aporte real es el tamaño y quitar los mapas. La mejora de arranque viene de no bloquear la primera pantalla esperando la respuesta de `GET /auth/me`. La memoria no cambió de forma relevante (-0,4 % en Pixel 6 y -2,4 % en Pixel 4). Son mediciones de emuladores con dos rondas, así que indican orden de magnitud. Fuentes: `docs/evidencia/rendimiento/b7-r1.md`, `rendimiento.md` y `rendimiento-pixel4.md`.
+
+![Figura 1. Pixel 4, API 30: pantalla oscura antes de actualizar el WebView (izquierda) y después, con Android System WebView 139 (derecha). Corresponde al error B1.](../evidencia/depuracion/bug1-api30-pantalla-oscura.png) ![Figura 1 (derecha). Misma app después de actualizar el WebView a 139.](../evidencia/depuracion/bug1-api30-despues-webview139.png)
+
+![Figura 2. Medium Phone, API 37: barra de estado antes (izquierda) y después de la corrección B6 (derecha).](../evidencia/depuracion/bug6-api37-antes.png) ![Figura 2 (derecha). Misma pantalla después de la corrección.](../evidencia/depuracion/bug6-api37-despues.png)
+
 ## 4. Pruebas automatizadas
 
-Las pruebas se migraron de Vitest a Jest 30: jest-preset-angular 17 en la aplicación y Jest con soporte ESM en la API (Tabla 2).
+Las pruebas se migraron de Vitest a Jest 30: jest-preset-angular 17 en la aplicación y Jest con soporte ESM en la API. Hoy hay **134 pruebas en la aplicación** (10 suites) y **109 en la API** (4 suites). Entre estas últimas hay 18 casos de seguridad, por ejemplo un login con `{"$gt": ""}`, que debe responder 400. Antes respondía 401 y se corrigió. La cámara y la ubicación se prueban con dobles: un GPS falso entrega coordenadas controladas y los fake timers controlan los tiempos sin esperar en tiempo real.
 
-**Tabla 2.** Pruebas automatizadas con Jest
+Para la capa de interfaz se usó Appium 4 con el driver UiAutomator2 y WebdriverIO, ejecutado desde Jest. Maneja la WebView de la app y los diálogos nativos (permisos y cámara). Cada emulador ejecuta los seis casos de `e2e/specs/tareas.e2e.mjs`:
 
-| Componente | Suites | Pruebas |
-|---|---|---|
-| Aplicación (Angular + Ionic) | 10 | 133 |
-| API (Node + Express 5) | 4 | 108 |
+1. Login y logout con la cuenta demo, con verificación del saludo en la lista.
+2. Crear tarea con GPS simulado y comprobar que muestra la ubicación (y la dirección, si el servidor la resuelve).
+3. Captura con la cámara del emulador y aparición de la miniatura en la tarea.
+4. Permiso de ubicación denegado: la tarea se guarda sin ubicación y aparece el aviso.
+5. Sin conexión (modo avión): la tarea queda pendiente y se sincroniza al volver la red.
+6. Importar 5 tareas desde JSONPlaceholder.
 
-La API incluye `api.test.js`, `enriquecer.test.js`, `importar.test.js` y `seguridad.test.js`, este último con 17 casos de ataque. Por ejemplo, un login con `{"$gt": ""}` debe responder 400. El caso respondía 401, comportamiento que se corrigió.
+Resultado: **6/6 en Pixel 4 (API 30), Pixel 6 (API 33), Pixel 8 Pro (API 35) y Medium Phone (API 37)**, es decir, 24 casos en total. La matriz (`npm run e2e:matriz`) guarda por AVD un reporte JUnit (`.xml`) y la consola (`.txt`), además de capturas de cada caso y `resumen.txt` en `docs/evidencia/e2e/`. Si un caso falla, se guarda una captura del fallo.
 
-La cámara y la ubicación se prueban con dobles: un token de inyección `GEOLOCATION` reemplaza el servicio de ubicación, un GPS falso entrega coordenadas controladas y los fake timers controlan los tiempos sin esperar en tiempo real.
+## 5. Funciones nuevas, seguridad y accesibilidad
 
-Para la capa de interfaz, Appium 4 con el driver UiAutomator2 y WebdriverIO, ejecutado desde Jest, se aplicará sobre los emuladores. Su ejecución está pendiente (F8). Casos previstos: inicio y cierre de sesión; creación de tarea con GPS simulado; captura con cámara virtual; permiso denegado; modo sin conexión seguido de sincronización; importación desde JSONPlaceholder. [PENDIENTE F8: captura del reporte de ejecución de Appium en emulador]
+Las funciones nuevas incluyen la ubicación GPS por tarea y el clima y la dirección de cada tarea, obtenidos desde Open-Meteo y Nominatim en paralelo, con timeout de 3 s y sin bloquear el guardado (captura en `docs/evidencia/emuladores/f3-api30-clima-direccion-santiago.png`). Atribuciones: datos de Open-Meteo bajo CC BY 4.0 y © OpenStreetMap contributors (ODbL). También hay modo sin conexión: caché local por usuario y cola de cambios con un `clientId` por alta, para que reintentar no duplique nada. La app sincroniza cada 30 segundos, al reanudar y al volver la red. Por último, la importación desde JSONPlaceholder trae hasta 20 tareas por vez y evita duplicados.
 
-<!-- PAGINA 5 -->
-## 5. Funcionalidades nuevas y seguridad
+**Seguridad.** El token y la caché se guardan en el Android Keystore, y Preferences quedó vacío tras la migración. La API usa helmet con CSP, `sanitizeFilter` y `strictQuery` en Mongoose, y límites de intentos en login, registro e importación. Se hicieron tres revisiones (`docs/evidencia/seguridad/`):
 
-**Tabla 3.** Funcionalidades incorporadas por fase
+- **OWASP ZAP** (escaneo activo con OpenAPI y un JWT de prueba): en el primer escaneo, 1 alerta baja (respuestas HTML en rutas inexistentes), corregida con una respuesta JSON 404 y verificada con un segundo escaneo sin alertas altas, medias ni bajas.
+- **MobSF** (análisis estático del APK debug): puntuación de 46/100. Los cuatro hallazgos altos son consecuencia de ser un build de desarrollo (depurable, firmado con certificado de depuración, HTTP en claro hacia 10.0.2.2) o del minSdk 24. No son fallas del código propio, y se registran como riesgo aceptado. Para producción: firmar con certificado propio, quitar la depuración y servir la API por HTTPS.
+- **Pentest manual** con curl (inyección NoSQL, JWT alterado o con `alg:none`, IDOR, escalada de rol, mass assignment, cuerpo grande, CORS y rate limit): no se encontró ninguna vulnerabilidad explotable.
+- **Dependencias:** `npm audit` sin vulnerabilidades críticas; quedan 2 altas, solo en herramientas de desarrollo.
 
-| Fase | Funcionalidad | Comportamiento |
-|---|---|---|
-| F2 | Ubicación GPS por tarea | Se captura al crear, independiente de la foto; no cambia al editar |
-| F3 | Clima y dirección | Open-Meteo y Nominatim en paralelo; timeout de 3 s; best effort |
-| F4 | Sin conexión y sincronización | Caché local por usuario; cola con clientId (idempotente); sincroniza cada 30 s, al recuperar la red y al reanudar |
-| F5 | Importación externa | `POST /tasks/import` desde JSONPlaceholder; máximo 20 por vez; sin duplicados |
+**Accesibilidad.** La paleta se revisó con los criterios de contraste de WCAG 2.2 (4,5:1 para texto y 3:1 para componentes de interfaz). Un ejemplo: el rojo original de "Prioridad Alta" (#E5484D) daba 4,27:1 sobre la tarjeta y no cumplía, así que se cambió a #FF7A80 (6,65:1). Todas las mediciones están en `docs/evidencia/accesibilidad/contraste.md`.
 
-Como ejemplo real de F3, una tarea muestra "Plaza de Armas 951, Santiago — 21,5 °C, Parcialmente nublado" (Figura 3). Atribuciones: datos de Open-Meteo (CC BY 4.0) y © OpenStreetMap contributors (ODbL).
-
-![Figura 3. Tarea con dirección y clima obtenidos desde la API (F3), emulador API 30](../evidencia/emuladores/f3-api30-clima-direccion-santiago.png)
-
-**Autenticación.** Se optó por autenticación propia en lugar de Firebase o Auth0, porque ya estaba implementada y probada, y cumple los mismos requisitos: contraseñas con bcrypt (costo 12), JWT HS256 de 1 hora, rol leído de la base de datos en cada petición, límites de intentos en login, registro e importación, mensajes genéricos y política de contraseña.
-
-**Cifrado en el dispositivo.** Token y caché se guardan con `@aparajita/capacitor-secure-storage` 8.0.1 (Android Keystore), con migración automática desde Preferences. Preferences quedó vacío y los valores del almacén seguro están cifrados (docs/evidencia/seguridad/despues-f6-sesion-migrada.png).
-
-**Red y API.** No hay tráfico HTTP global: `network_security_config.xml` permite HTTP solo hacia 10.0.2.2 y localhost. La API usa helmet (CSP) y Mongoose con `sanitizeFilter` y `strictQuery`.
-
-**Dependencias.** `npm audit` bajó la aplicación de 33 a 24 vulnerabilidades, sin críticas. Quedan 2 de severidad alta, solo en herramientas de desarrollo. La API no tiene vulnerabilidades altas ni críticas.
-
-**Auditoría y pentest.** [PENDIENTE F7: resultados de OWASP ZAP, MobSF y pentest manual, en docs/evidencia/seguridad/hallazgos.md]. Existen archivos de un escaneo ZAP en docs/evidencia/seguridad/zap/, aún no analizados en este informe.
-
-<!-- PAGINA 6 -->
 ## 6. Conclusiones
 
-El trabajo aborda los tres criterios de la pauta. Los emuladores se configuraron en varias versiones de Android y permitieron reproducir errores dependientes del WebView y de la configuración del AVD, antes de probar en un celular real. La depuración con Logcat, `chrome://inspect` y adb resolvió cinco incidentes, entre ellos un token expuesto en registros (B5). Hay 241 pruebas automatizadas (133 en la aplicación y 108 en la API) que cubren lógica, dobles de cámara y ubicación, y casos de seguridad. Quedan pendientes la matriz completa de emuladores, la capa de interfaz con Appium, la auditoría de seguridad y las mediciones de rendimiento.
+El trabajo aborda los tres criterios de la pauta. Los emuladores en cuatro versiones de Android (API 30, 33, 35 y 37) permitieron reproducir errores que dependían del WebView (B1), de la imagen del AVD (B2), de la GPU (B3) y de la barra de estado (B6), antes de probar en un celular real. La depuración con Logcat, `chrome://inspect` y adb resolvió seis incidentes (B1 a B6) y redujo el tamaño de la app en un 83 % en su parte web, junto con una mejora de arranque. Hay 243 pruebas automatizadas (134 en la aplicación y 109 en la API) y 24 casos E2E sobre cuatro emuladores, con resultado 6/6 en cada uno.
 
-**Limitaciones.** Sin conexión no se puede iniciar sesión por primera vez. Cerrar sesión con cambios pendientes los descarta. Una foto de tarea creada sin conexión se pierde si la app se cierra antes de subirla. El JWT no se puede revocar antes de su vencimiento (1 hora). En la web no hay cifrado real, y HTTP se usa solo en desarrollo.
+**Limitaciones.** Sin conexión no se puede iniciar sesión por primera vez. Al cerrar sesión se pierden los cambios pendientes de sincronizar. Una foto de tarea creada sin conexión se pierde si la app se cierra antes de subirla. El JWT no se puede revocar antes de su vencimiento (1 hora). En la versión web no hay cifrado real del almacenamiento local. HTTP en claro se usa solo en desarrollo. Las pruebas E2E y las mediciones son de emuladores; el celular real no tiene suite automatizada.
 
 **Bibliografía**
 
 Android Developers. (s. f.-a). *Android Emulator*. https://developer.android.com/studio/run/emulator
 
-Android Developers. (s. f.-b). *Logcat command-line tool*. https://developer.android.com/tools/logcat
+Android Developers. (s. f.-b). *Android Keystore system*. https://developer.android.com/privacy-and-security/keystore
 
-Android Developers. (s. f.-c). *Android Keystore system*. https://developer.android.com/privacy-and-security/keystore
+Android Developers. (s. f.-c). *Logcat command-line tool*. https://developer.android.com/tools/logcat
 
 Appium. (s. f.). *Appium documentation*. https://appium.io/docs/en/latest/
 
-Chrome for Developers. (s. f.). *Remote debugging WebViews*. https://developer.chrome.com/docs/devtools/remote-debugging/webviews
+Chrome for Developers. (s. f.). *Debug WebViews in your native Android apps using Chrome Developer Tools*. https://developer.chrome.com/docs/devtools/remote-debugging/webviews
 
 Ionic. (s. f.). *Capacitor documentation*. https://capacitorjs.com/docs
 
 Jest. (s. f.). *Getting started*. https://jestjs.io/docs/getting-started
 
-OWASP Foundation. (s. f.). *Mobile Application Security Testing Guide (MASTG)*. https://mas.owasp.org/MASTG/
+Open-Meteo. (s. f.). *Terms & Privacy*. https://open-meteo.com/en/terms
 
----
+OpenStreetMap Foundation. (s. f.). *Nominatim usage policy*. https://operations.osmfoundation.org/policies/nominatim/
 
-## Anexo de control del borrador (no forma parte del informe; retirar antes de convertir a Word)
-
-**Decisiones tomadas**
-
-1. Título propuesto: "Pruebas y depuración en emuladores de una aplicación híbrida de tareas (Ionic + Angular + Capacitor)".
-2. Estructura: seis secciones, una por página, según la sugerencia. Las tablas 1 a 3 y las figuras 1 a 3 ocupan el espacio de las páginas 2, 3 y 5.
-3. Solo Android. iOS se menciona como limitación de plataforma, sin afirmar pruebas.
-4. Resultados de Pixel 6, Pixel 8 Pro, Medium Phone y celular OnePlus marcados como pendientes. No se inventaron cifras de escenarios.
-5. Depuración: B1 a B5 en formato de ficha. B3 y B4 no tienen captura en el repositorio, por lo que se dejaron como pendientes en vez de figura. B1 incluye una inferencia sobre `.browserslistrc`, marcada como tal.
-6. Rendimiento: no se afirma mejora cuantificada. Se marca pendiente F9.
-7. Seguridad: la revisión de F6 se presenta con los datos verificados. F7 queda pendiente. El escaneo ZAP existente en el repositorio se menciona sin atribuirle hallazgos.
-8. Appium: el texto usa "Appium 4" tal como figura en los hechos del proyecto. Conviene confirmar la versión exacta antes de entregar.
-9. Pruebas: 133 + 108 = 241 (suma calculada a partir de las cifras entregadas).
-10. Rutas de figuras: relativas al archivo (`../evidencia/...`), porque el informe está en `docs/informe/`. Las rutas en el texto corrido son relativas a la raíz del repositorio.
-11. Atribuciones de Open-Meteo y OpenStreetMap incluidas en la sección 5, por exigencia de licencia.
-12. Límites del proyecto incluidos en la conclusión, para no omitir los puntos débiles.
-13. Bibliografía: ocho fuentes oficiales en APA 7 (con "s. f." por no tener fecha). Las URLs y títulos se escribieron a partir de conocimiento general y no se verificaron en línea en esta sesión. Antes de entregar, revisar que cada enlace responda y ajustar títulos si cambiaron.
-14. Conteo de palabras por página: estimado, no medido. Debe verificarse en Word tras aplicar la plantilla de Arial 12, interlineado 1,15 y márgenes institucionales. El riesgo principal de exceder las 6 páginas está en la página 3 (fichas con dos figuras) y en la página 5 (tabla con figura y texto de seguridad).
-15. No se modificó código, `docs/evidencia/seguridad/` ni `docs/guia-entorno-emuladores.md`.
-
-**Pendientes para cerrar el informe**
-
-- [PENDIENTE: resultados de escenarios en Pixel 6 (API 33) y Pixel 8 Pro (API 35)], Tabla 1.
-- [PENDIENTE: imagen y resultados de Medium Phone (API 37)], Tabla 1.
-- [PENDIENTE: modelo y versión de Android del OnePlus], Tabla 1.
-- [PENDIENTE: log de gfxstream para B3], sección 3.
-- [PENDIENTE: captura de B4], sección 3.
-- [PENDIENTE F9: métricas de rendimiento con Android Studio Profiler], sección 3.
-- [PENDIENTE F8: casos y captura de Appium], sección 4.
-- [PENDIENTE F7: resultados de ZAP, MobSF y pentest manual, en docs/evidencia/seguridad/hallazgos.md], sección 5.
-- Verificar las URLs y la versión de Appium indicadas en la bibliografía.
+World Wide Web Consortium. (2024). *Web Content Accessibility Guidelines (WCAG) 2.2*. https://www.w3.org/TR/WCAG22/

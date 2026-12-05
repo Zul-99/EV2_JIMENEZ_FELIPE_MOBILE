@@ -1,4 +1,4 @@
-# Bug 6 - Barra de estado ilegible en Android 16 (API 37)
+# Bug 6 - Barra de estado ilegible en Android 17 (API 37)
 
 ## Síntoma
 
