@@ -24,6 +24,14 @@ const taskSchema = new Schema({
     type: new Schema({ latitude: Number, longitude: Number, accuracy: Number }, { _id: false }),
     default: null,
   },
+  // Datos de APIs externas (clima y dirección) obtenidos al crear; los pone el servidor, nunca el cliente.
+  extra: {
+    type: new Schema({
+      clima: { type: new Schema({ temperatura: Number, codigo: Number, descripcion: String, obtenidoEn: Date }, { _id: false }), default: undefined },
+      direccion: { type: new Schema({ corta: String, completa: String }, { _id: false }), default: undefined },
+    }, { _id: false }),
+    default: undefined,
+  },
   completada: { type: Boolean, default: false },
   prioridad: { type: String, enum: PRIORIDADES, default: 'media' },
   // UUID generado en la app para la sincronización sin conexión (idempotencia por usuario).
@@ -40,6 +48,15 @@ export const Task = mongoose.models.Task ?? mongoose.model('Task', taskSchema);
 /** Forma pública de un usuario (nunca incluye passwordHash). */
 export const publicUser = (u) => ({ id: u.id, nombre: u.nombre, email: u.email, rol: u.rol });
 
+const publicExtra = (e) => {
+  const extra = {};
+  if (e?.clima?.codigo != null) {
+    extra.clima = { temperatura: e.clima.temperatura, codigo: e.clima.codigo, descripcion: e.clima.descripcion, obtenidoEn: e.clima.obtenidoEn };
+  }
+  if (e?.direccion?.corta) extra.direccion = { corta: e.direccion.corta, completa: e.direccion.completa };
+  return Object.keys(extra).length ? extra : null;
+};
+
 /** Forma pública de una tarea. */
 export const publicTask = (t) => ({
   id: t.id,
@@ -48,6 +65,7 @@ export const publicTask = (t) => ({
   ubicacion: t.ubicacion?.latitude != null
     ? { latitude: t.ubicacion.latitude, longitude: t.ubicacion.longitude, accuracy: t.ubicacion.accuracy }
     : null,
+  extra: publicExtra(t.extra),
   completada: t.completada ?? false,
   prioridad: t.prioridad ?? 'media',
   clientId: t.clientId ?? null,

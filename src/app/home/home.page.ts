@@ -3,8 +3,9 @@ import { Router, RouterLink } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { addIcons} from 'ionicons';
-import { trash, createOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline } from 'ionicons/icons';
-import { FotoTarea, PRIORIDADES, Prioridad, Task, UbicacionTarea } from '../models/task';
+import { trash, createOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline,
+  sunnyOutline, partlySunnyOutline, cloudyOutline, cloudOutline, rainyOutline, snowOutline, thunderstormOutline } from 'ionicons/icons';
+import { ClimaTarea, FotoTarea, PRIORIDADES, Prioridad, Task, UbicacionTarea, iconoClima } from '../models/task';
 import { Camera, CameraDirection, CameraResultType, CameraSource } from '@capacitor/camera';
 import { AuthService } from '../auth/auth.service';
 import { TaskService, nuevoClientId } from '../services/task.service';
@@ -70,7 +71,8 @@ export class HomePage implements OnInit, OnDestroy {
   readonly nombreUsuario = computed(() => this.auth.user()?.nombre ?? '');
 
   constructor() {
-    addIcons({ trash, createOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline });
+    addIcons({ trash, createOutline, cameraOutline, locationOutline, logOutOutline, closeCircleOutline,
+      sunnyOutline, partlySunnyOutline, cloudyOutline, cloudOutline, rainyOutline, snowOutline, thunderstormOutline });
   }
 
   ngOnInit(): void {
@@ -142,6 +144,13 @@ export class HomePage implements OnInit, OnDestroy {
   async cerrarSesion(): Promise<void> {
     await this.auth.logout();
     await this.router.navigateByUrl('/login');
+  }
+
+  readonly iconoClima = iconoClima;
+
+  /** «18 °C · Nublado» */
+  textoClima(c: ClimaTarea): string {
+    return `${Math.round(c.temperatura)} °C · ${c.descripcion}`;
   }
 
   tieneUbicacion(lugar: { latitude?: number; longitude?: number } | null | undefined): boolean {

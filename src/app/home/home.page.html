@@ -79,10 +79,17 @@
             <p class="task-ubicacion">
               <ion-icon name="location-outline" aria-hidden="true"></ion-icon>
               <a [href]="linkMapaDe(task.ubicacion!)" target="_blank" rel="noopener" aria-label="Ver dónde se creó la tarea en Google Maps">
-                {{ task.ubicacion!.latitude | number: '1.5-5' }}, {{ task.ubicacion!.longitude | number: '1.5-5' }}
+                @if (task.extra?.direccion?.corta; as direccion) { <span class="task-direccion">{{ direccion }}</span> }
+                @else { {{ task.ubicacion!.latitude | number: '1.5-5' }}, {{ task.ubicacion!.longitude | number: '1.5-5' }} }
               </a>
               {{ precisionDe(task.ubicacion) }}
               @if (esAproximadaDe(task.ubicacion)) { <strong>(aproximada)</strong> }
+            </p>
+          }
+          @if (task.extra?.clima; as clima) {
+            <p class="task-clima">
+              <ion-icon [name]="iconoClima(clima.codigo)" aria-hidden="true"></ion-icon>
+              <span class="task-clima-texto">{{ textoClima(clima) }}</span>
             </p>
           }
           @if (tieneUbicacion(task.foto)) {

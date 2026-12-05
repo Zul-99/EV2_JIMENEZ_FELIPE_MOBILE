@@ -10,6 +10,7 @@ import { validarTarea } from '../src/validation.js';
 
 process.env.JWT_SECRET = 'secreto-de-pruebas-bastante-largo';
 process.env.ADMIN_DEMO_PASSWORD = 'Admin123!';
+process.env.ENRIQUECER = 'false'; // las pruebas de la API nunca salen a internet (ver enriquecer.test.js)
 
 let mongod;
 let api;

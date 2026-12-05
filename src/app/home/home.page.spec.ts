@@ -436,4 +436,43 @@ describe('HomePage', () => {
       expect(llamadas).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe('datos extra de cada tarea', () => {
+    const base = { id: '1', title: 'T', description: '', ubicacion: { latitude: -33.45, longitude: -70.66, accuracy: 10 } };
+
+    it('muestra la dirección corta con el link a Maps y el clima con su icono', async () => {
+      service.lista.set([{
+        ...base,
+        extra: {
+          direccion: { corta: 'Av. Providencia 1234, Providencia' },
+          clima: { temperatura: 18.4, codigo: 3, descripcion: 'Nublado' },
+        },
+      }]);
+      await fixture.whenStable();
+      const el: HTMLElement = fixture.nativeElement;
+      const link = el.querySelector('.task-ubicacion a') as HTMLAnchorElement;
+      expect(link.textContent).toContain('Av. Providencia 1234, Providencia');
+      expect(link.textContent).not.toContain('-33.45');
+      expect(link.href).toContain('google.com/maps');
+      expect(el.querySelector('.task-clima-texto')!.textContent).toBe('18 °C · Nublado');
+      expect(el.querySelector('.task-clima ion-icon')!.getAttribute('name')).toBe('cloudy-outline');
+    });
+
+    it('sin extra muestra las coordenadas y no muestra clima', async () => {
+      service.lista.set([{ ...base, extra: null }]);
+      await fixture.whenStable();
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('.task-ubicacion a')!.textContent).toContain('-33.45000, -70.66000');
+      expect(el.querySelector('.task-clima')).toBeNull();
+    });
+
+    it('solo clima: coordenadas y clima', async () => {
+      service.lista.set([{ ...base, extra: { clima: { temperatura: -2, codigo: 73, descripcion: 'Nieve' } } }]);
+      await fixture.whenStable();
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('.task-ubicacion a')!.textContent).toContain('-33.45000');
+      expect(el.querySelector('.task-clima-texto')!.textContent).toBe('-2 °C · Nieve');
+      expect(el.querySelector('.task-clima ion-icon')!.getAttribute('name')).toBe('snow-outline');
+    });
+  });
 });

@@ -4,6 +4,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { auth, firmarToken, soloAdmin } from './auth.js';
+import { crearEnriquecedor } from './enriquecer.js';
 import { Task, User, publicTask, publicUser } from './models.js';
 import { errorRegistro, normalizarEmail, validarTarea } from './validation.js';
 
@@ -18,7 +19,8 @@ export function parseTrustProxy(valor) {
   return valor.trim();
 }
 
-export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMaxIntentos = 10, trustProxy = false } = {}) {
+export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMaxIntentos = 10, trustProxy = false,
+  enriquecer = crearEnriquecedor({ habilitado: process.env.ENRIQUECER !== 'false' }) } = {}) {
   const app = express();
   app.set('trust proxy', typeof trustProxy === 'string' ? parseTrustProxy(trustProxy) : trustProxy);
   app.disable('x-powered-by');
@@ -87,9 +89,13 @@ export function createApp({ corsOrigins = [], loginMaxIntentos = 10, registroMax
     const { error, value } = validarTarea(req.body, { creacion: true });
     if (error) return res.status(400).json({ error });
     // userId sale del token, nunca del cuerpo de la petición (ni createdAt/updatedAt: validarTarea no los copia).
+    // Se enriquece ANTES de guardar: así la respuesta 201 ya trae clima y dirección y no hay segunda escritura.
+    // Peor caso: ~3 s (ambos servicios en paralelo con timeout de 3 s; la cola de Nominatim se omite si pasa de 2 s).
+    // `value` no copia `extra` del cliente: solo el servidor lo fija.
+    const extra = value.ubicacion ? await enriquecer(value.ubicacion) : undefined;
     let task;
     try {
-      task = await Task.create({ ...value, userId: req.user.sub });
+      task = await Task.create({ ...value, ...(extra && { extra }), userId: req.user.sub });
     } catch (err) {
       // Mismo clientId del mismo usuario (reintento de sincronización): lo bloquea el índice único parcial.
       if (err?.code === 11000) return res.status(409).json({ error: 'Esa tarea ya fue registrada (clientId duplicado).' });
